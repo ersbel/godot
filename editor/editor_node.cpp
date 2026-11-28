@@ -1586,7 +1586,9 @@ void EditorNode::_scan_external_changes() {
 	}
 
 	if (need_reload) {
-		callable_mp((Window *)disk_changed, &Window::popup_centered_ratio).call_deferred(0.3);
+		// WOOZOO: Auto-reload without dialog
+		_reload_modified_scenes();
+		_reload_project_settings();
 	}
 }
 
