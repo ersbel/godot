@@ -450,12 +450,16 @@ void vertex_shader(in vec3 vertex,
 	// Then we combine the translations from the model matrix and the view matrix using emulated doubles.
 	// We add the result to the vertex and ignore the final lost precision.
 	vec3 model_origin = model_matrix[3].xyz;
+#if !defined(SKIP_TRANSFORM_USED) && !defined(VERTEX_WORLD_COORDS_USED)
+	// WOOZOO: with SKIP_TRANSFORM / world vertex coords the instance transform is already baked into model_matrix above —
+	// applying it again here moved every MultiMesh instance twice (double precision builds only).
 	if (sc_multimesh()) {
 		modelview = modelview * matrix;
 
 		vec3 instance_origin = mat3(model_matrix) * matrix[3].xyz;
 		model_origin = double_add_vec3(model_origin, model_precision, instance_origin, vec3(0.0), model_precision);
 	}
+#endif
 
 	// Overwrite the translation part of modelview with improved precision.
 	vec3 temp_precision; // Will be ignored.
