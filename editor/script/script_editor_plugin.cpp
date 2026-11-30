@@ -33,6 +33,7 @@
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/io/config_file.h"
+#include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/json.h"
 #include "core/io/resource_loader.h"
@@ -2557,6 +2558,21 @@ void ScriptEditor::_reload_scripts(bool p_refresh_only) {
 				continue;
 			}
 			seb->edited_file_data.last_modified_time = date;
+
+			// WOOZOO: Disk always wins (no dialog), so keep unsaved editor text instead of silently dropping it.
+			if (seb->is_unsaved()) {
+				TextEditorBase *backup_teb = Object::cast_to<TextEditorBase>(seb);
+				if (backup_teb && backup_teb->get_code_editor()) {
+					const String backup_dir = EditorPaths::get_singleton()->get_project_settings_dir().path_join("unsaved_script_backups");
+					DirAccess::make_dir_recursive_absolute(backup_dir);
+					const String backup_path = backup_dir.path_join(vformat("%s.%d.bak", edited_res->get_path().get_file(), (int64_t)OS::get_singleton()->get_unix_time()));
+					Ref<FileAccess> backup = FileAccess::open(backup_path, FileAccess::WRITE);
+					if (backup.is_valid()) {
+						backup->store_string(backup_teb->get_code_editor()->get_text_editor()->get_text());
+						WARN_PRINT(vformat("Unsaved editor changes of %s were replaced by the newer file on disk; backup: %s", edited_res->get_path(), backup_path));
+					}
+				}
+			}
 
 			Ref<Script> scr = edited_res;
 			if (scr.is_valid()) {
