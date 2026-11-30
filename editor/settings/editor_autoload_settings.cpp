@@ -502,7 +502,10 @@ void EditorAutoloadSettings::update_autoload() {
 			if (old_info.path == info.path) {
 				// Still the same resource, check status
 				info.node = old_info.node;
-				if (info.node && info.node->is_inside_tree()) {
+				// WOOZOO: Non-tool singletons are never added to the tree, so the old `is_inside_tree()` test
+				// recreated every one of them on each project settings change. If a script did not compile at that
+				// moment its global name was dropped until an editor restart.
+				if (info.node && (info.node->is_inside_tree() || !old_info.in_editor)) {
 					Ref<Script> scr = info.node->get_script();
 					info.in_editor = scr.is_valid() && scr->is_tool();
 					if (info.is_singleton == old_info.is_singleton && info.in_editor == old_info.in_editor) {
@@ -563,7 +566,16 @@ void EditorAutoloadSettings::update_autoload() {
 	for (AutoloadInfo *info : to_add) {
 		info->node = _create_autoload(info->path);
 
-		ERR_CONTINUE(!info->node);
+		if (!info->node) {
+			// WOOZOO: Keep the name resolvable (as init_autoloads does) so dependents still compile while this
+			// script is temporarily broken; the next update retries creating the node.
+			if (info->is_singleton) {
+				for (int i = 0; i < ScriptServer::get_language_count(); i++) {
+					ScriptServer::get_language(i)->add_named_global_constant(info->name, Variant());
+				}
+			}
+			continue;
+		}
 		info->node->set_name(info->name);
 
 		Ref<Script> scr = info->node->get_script();
