@@ -2248,6 +2248,20 @@ void RenderingServer::get_argument_options(const StringName &p_function, int p_i
 }
 #endif
 
+// woozoo-custom: GPU 프레임 프로파일 (Visual Profiler 와 같은 패스별 타임스탬프) 을 스크립트에서 읽게 — 게임 안 perf 도구가 자동으로 읽음.
+// 헤더를 안 건드리려고 정적 함수로 (rendering_server.h 를 바꾸면 거의 전체 재컴파일).
+static TypedArray<Dictionary> _woozoo_get_frame_profile_areas() {
+	TypedArray<Dictionary> out;
+	for (const RenderingServerTypes::FrameProfileArea &a : RenderingServer::get_singleton()->get_frame_profile()) {
+		Dictionary d;
+		d["name"] = a.name;
+		d["gpu_msec"] = a.gpu_msec;
+		d["cpu_msec"] = a.cpu_msec;
+		out.push_back(d);
+	}
+	return out;
+}
+
 void RenderingServer::_bind_methods() {
 	BIND_CONSTANT(RSE::NO_INDEX_ARRAY);
 	BIND_CONSTANT(RSE::ARRAY_WEIGHTS_SIZE);
@@ -3510,6 +3524,10 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("has_changed"), &RenderingServer::has_changed);
 	ClassDB::bind_method(D_METHOD("get_rendering_info", "info"), &RenderingServer::get_rendering_info);
 	ClassDB::bind_method(D_METHOD("get_video_adapter_name"), &RenderingServer::get_video_adapter_name);
+	// woozoo-custom: GPU 프레임 프로파일 (패스별 GPU·CPU ms — 각 항목은 프레임 시작 기준 누적 시각)
+	ClassDB::bind_method(D_METHOD("set_frame_profiling_enabled", "enable"), &RenderingServer::set_frame_profiling_enabled);
+	ClassDB::bind_method(D_METHOD("get_frame_profile_frame"), &RenderingServer::get_frame_profile_frame);
+	ClassDB::bind_static_method("RenderingServer", D_METHOD("get_frame_profile_areas"), &_woozoo_get_frame_profile_areas);
 	ClassDB::bind_method(D_METHOD("get_video_adapter_vendor"), &RenderingServer::get_video_adapter_vendor);
 	ClassDB::bind_method(D_METHOD("get_video_adapter_type"), &RenderingServer::get_video_adapter_type);
 	ClassDB::bind_method(D_METHOD("get_video_adapter_api_version"), &RenderingServer::get_video_adapter_api_version);
