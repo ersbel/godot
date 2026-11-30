@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "servers/rendering/renderer_rd/working_color_space.h" // WOOZOO
 #include "tone_mapper.h"
 
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
@@ -52,7 +53,7 @@ ToneMapper::ToneMapper(bool p_use_mobile_version) {
 		tonemap_modes.push_back("\n#define USE_MULTIVIEW\n#define SUBPASS\n");
 		tonemap_modes.push_back("\n#define USE_MULTIVIEW\n#define SUBPASS\n#define USE_1D_LUT\n");
 
-		tonemap_mobile.shader.initialize(tonemap_modes);
+		tonemap_mobile.shader.initialize(tonemap_modes, rd_working_space_defines()); // WOOZOO
 
 		if (!RendererCompositorRD::get_singleton()->is_xr_enabled()) {
 			tonemap_mobile.shader.set_variant_enabled(TONEMAP_MOBILE_MODE_NORMAL_MULTIVIEW, false);
@@ -85,7 +86,7 @@ ToneMapper::ToneMapper(bool p_use_mobile_version) {
 		tonemap_modes.push_back("\n#define USE_MULTIVIEW\n#define USE_1D_LUT\n");
 		tonemap_modes.push_back("\n#define USE_MULTIVIEW\n#define USE_GLOW_FILTER_BICUBIC\n#define USE_1D_LUT\n");
 
-		tonemap.shader.initialize(tonemap_modes);
+		tonemap.shader.initialize(tonemap_modes, rd_working_space_defines()); // WOOZOO
 
 		if (!RendererCompositorRD::get_singleton()->is_xr_enabled()) {
 			tonemap.shader.set_variant_enabled(TONEMAP_MODE_NORMAL_MULTIVIEW, false);

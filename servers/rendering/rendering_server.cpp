@@ -3767,6 +3767,8 @@ void RenderingServer::init() {
 	GLOBAL_DEF_RST(PropertyInfo(Variant::FLOAT, "rendering/anti_aliasing/quality/smaa_edge_detection_threshold", PROPERTY_HINT_RANGE, "0.01,0.2,0.01"), 0.05);
 
 	GLOBAL_DEF("rendering/anti_aliasing/quality/use_debanding", false);
+	// WOOZOO: 3D working colour space (servers/rendering/renderer_rd/working_color_space.h). Restart required.
+	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/color/working_color_space", PROPERTY_HINT_ENUM, "Linear sRGB (Rec. 709),ACEScg (AP1)"), 0);
 
 	{
 		String mode_hints;

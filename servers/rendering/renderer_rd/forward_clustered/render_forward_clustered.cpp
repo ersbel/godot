@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "servers/rendering/renderer_rd/working_color_space.h" // WOOZOO
 #include "render_forward_clustered.h"
 
 #include "core/config/project_settings.h"
@@ -2205,7 +2206,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		{
 			Vector<Color> c;
 			if (!load_color) {
-				Color cc = clear_color.srgb_to_linear();
+				Color cc = rd_to_working_space(clear_color.srgb_to_linear()); // WOOZOO
 				if (using_separate_specular || rb_data.is_valid()) {
 					// Effects that rely on separate specular, like subsurface scattering, must clear the alpha to zero.
 					cc.a = 0;
@@ -5118,6 +5119,7 @@ RenderForwardClustered::RenderForwardClustered() {
 		if (force_vertex_shading) {
 			defines += "\n#define USE_VERTEX_LIGHTING\n";
 		}
+		defines += rd_working_space_defines(); // WOOZOO
 
 		bool specular_occlusion = GLOBAL_GET("rendering/reflections/specular_occlusion/enabled");
 		if (!specular_occlusion) {

@@ -1355,6 +1355,18 @@ void fragment_shader(in SceneData scene_data) {
 #CODE : FRAGMENT
 	}
 
+#ifdef WORKING_SPACE_ACESCG
+	{ // WOOZOO: colours written by the material are Rec. 709 — lighting runs in ACEScg (AP1)
+		const mat3 WOOZOO_REC709_TO_AP1 = mat3( // v * M, rows = output channels (Bradford D65 -> D60)
+			vec3(0.6131324224, 0.3395380158, 0.0474166960),
+			vec3(0.0701243808, 0.9163940113, 0.0134515240),
+			vec3(0.0205876575, 0.1095745716, 0.8697854040));
+		albedo_highp = albedo_highp * WOOZOO_REC709_TO_AP1;
+		emission = emission * WOOZOO_REC709_TO_AP1;
+		backlight = backlight * WOOZOO_REC709_TO_AP1;
+	}
+#endif
+
 	float roughness = roughness_highp;
 	float metallic = metallic_highp;
 	vec3 albedo = albedo_highp;

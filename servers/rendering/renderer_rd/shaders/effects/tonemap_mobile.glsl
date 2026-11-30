@@ -766,6 +766,15 @@ void main() {
 
 	// Tonemap to lower dynamic range.
 
+#ifdef WORKING_SPACE_ACESCG
+	{ // WOOZOO: working space ACEScg (AP1) -> Rec. 709 before the tonemap curve
+		const mat3 WOOZOO_AP1_TO_REC709 = mat3( // v * M, rows = output channels
+			vec3(1.7048586763, -0.6217160219, -0.0832993717),
+			vec3(-0.1300768242, 1.1407357748, -0.0105598017),
+			vec3(-0.0239640729, -0.1289755083, 1.1530140189));
+		color.rgb = color.rgb * WOOZOO_AP1_TO_REC709;
+	}
+#endif
 	color.rgb = apply_tonemapping(color.rgb);
 
 #ifndef SUBPASS
@@ -779,6 +788,15 @@ void main() {
 		if (use_glow_map) {
 			glow = mix(glow, texture(glow_map, uv_interp).rgb * glow, params.glow_map_strength);
 		}
+#ifdef WORKING_SPACE_ACESCG
+		{
+			const mat3 WOOZOO_AP1_TO_REC709 = mat3( // v * M, rows = output channels
+			vec3(1.7048586763, -0.6217160219, -0.0832993717),
+			vec3(-0.1300768242, 1.1407357748, -0.0105598017),
+			vec3(-0.0239640729, -0.1289755083, 1.1530140189));
+			glow = glow * WOOZOO_AP1_TO_REC709;
+		}
+#endif
 		glow = apply_tonemapping(glow);
 		color.rgb = apply_glow(color.rgb, glow, params.white);
 	}

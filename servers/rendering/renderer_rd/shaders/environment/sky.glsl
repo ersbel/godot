@@ -272,6 +272,15 @@ void main() {
 
 	frag_color.rgb = color;
 	frag_color.a = alpha;
+#ifdef WORKING_SPACE_ACESCG
+	{ // WOOZOO: sky colours are Rec. 709 — convert to the ACEScg working space (also feeds radiance / ambient)
+		const mat3 WOOZOO_REC709_TO_AP1 = mat3( // v * M, rows = output channels (Bradford D65 -> D60)
+			vec3(0.6131324224, 0.3395380158, 0.0474166960),
+			vec3(0.0701243808, 0.9163940113, 0.0134515240),
+			vec3(0.0205876575, 0.1095745716, 0.8697854040));
+		frag_color.rgb = frag_color.rgb * WOOZOO_REC709_TO_AP1;
+	}
+#endif
 
 	// Apply environment 'brightness' setting separately before fog to ensure consistent luminance.
 	frag_color.rgb = frag_color.rgb * params.brightness_multiplier;

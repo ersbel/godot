@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "servers/rendering/renderer_rd/working_color_space.h" // WOOZOO
 #include "sky.h"
 
 #include "core/config/project_settings.h"
@@ -729,6 +730,7 @@ void SkyRD::init() {
 		sky_modes.push_back("\n#define USE_HALF_RES_PASS\n#define USE_MULTIVIEW\n"); // Half Res multiview
 		sky_modes.push_back("\n#define USE_QUARTER_RES_PASS\n#define USE_MULTIVIEW\n"); // Quarter res multiview
 
+		defines += rd_working_space_defines(); // WOOZOO
 		sky_shader.shader.initialize(sky_modes, defines);
 
 		if (!RendererCompositorRD::get_singleton()->is_xr_enabled()) {

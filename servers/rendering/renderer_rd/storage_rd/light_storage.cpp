@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "servers/rendering/renderer_rd/working_color_space.h" // WOOZOO
 #include "light_storage.h"
 
 #include "core/config/project_settings.h"
@@ -765,7 +766,7 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 					light_data.energy *= RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_render_data->camera_attributes);
 				}
 
-				Color linear_col = light->color.srgb_to_linear();
+				Color linear_col = rd_to_working_space(light->color.srgb_to_linear()); // WOOZOO
 				light_data.color[0] = linear_col.r;
 				light_data.color[1] = linear_col.g;
 				light_data.color[2] = linear_col.b;
@@ -1001,7 +1002,7 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 		Transform3D light_transform = light_instance->transform;
 
 		float sign = light->negative ? -1 : 1;
-		Color linear_col = light->color.srgb_to_linear();
+		Color linear_col = rd_to_working_space(light->color.srgb_to_linear()); // WOOZOO
 
 		light_data.attenuation = light->param[RSE::LIGHT_PARAM_ATTENUATION];
 
