@@ -50,6 +50,10 @@ void EditorDebuggerSession::_stopped() {
 	emit_signal(SNAME("stopped"));
 }
 
+void EditorDebuggerSession::_debug_data(const String &p_message, const Array &p_data) {
+	emit_signal(SNAME("debug_data"), p_message, p_data);
+}
+
 void EditorDebuggerSession::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("send_message", "message", "data"), &EditorDebuggerSession::send_message, DEFVAL(Array()));
 	ClassDB::bind_method(D_METHOD("toggle_profiler", "profiler", "enable", "data"), &EditorDebuggerSession::toggle_profiler, DEFVAL(Array()));
@@ -64,6 +68,9 @@ void EditorDebuggerSession::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("stopped"));
 	ADD_SIGNAL(MethodInfo("breaked", PropertyInfo(Variant::BOOL, "can_debug")));
 	ADD_SIGNAL(MethodInfo("continued"));
+	// WOOZOO: Observe every message (built-in ones like "debug_enter", "stack_dump", "output", "error" included).
+	// Plugins only ever saw their own prefixes, so tools could not tell why a game was paused in a break.
+	ADD_SIGNAL(MethodInfo("debug_data", PropertyInfo(Variant::STRING, "message"), PropertyInfo(Variant::ARRAY, "data")));
 }
 
 void EditorDebuggerSession::add_session_tab(Control *p_tab) {
@@ -115,6 +122,7 @@ void EditorDebuggerSession::detach_debugger() {
 	debugger->disconnect("started", callable_mp(this, &EditorDebuggerSession::_started));
 	debugger->disconnect("stopped", callable_mp(this, &EditorDebuggerSession::_stopped));
 	debugger->disconnect("breaked", callable_mp(this, &EditorDebuggerSession::_breaked));
+	debugger->disconnect("debug_data", callable_mp(this, &EditorDebuggerSession::_debug_data));
 	for (Control *tab : tabs) {
 		debugger->remove_debugger_tab(tab);
 	}
@@ -129,6 +137,7 @@ EditorDebuggerSession::EditorDebuggerSession(ScriptEditorDebugger *p_debugger) {
 	debugger->connect("started", callable_mp(this, &EditorDebuggerSession::_started));
 	debugger->connect("stopped", callable_mp(this, &EditorDebuggerSession::_stopped));
 	debugger->connect("breaked", callable_mp(this, &EditorDebuggerSession::_breaked));
+	debugger->connect("debug_data", callable_mp(this, &EditorDebuggerSession::_debug_data));
 }
 
 EditorDebuggerSession::~EditorDebuggerSession() {

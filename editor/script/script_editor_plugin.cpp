@@ -830,7 +830,8 @@ bool ScriptEditor::_test_script_times_on_disk(Ref<Resource> p_for_script) {
 			TreeItem *ti = disk_changed_list->create_item(r);
 			ti->set_text(0, seb->edited_file_data.path.get_file());
 
-			if (!use_autoreload || seb->is_unsaved()) {
+			// WOOZOO: Disk always wins, same policy as EditorNode::_scan_external_changes (no modal dialog).
+			if (!use_autoreload) {
 				need_ask = true;
 			}
 			need_reload = true;

@@ -1586,9 +1586,11 @@ void EditorNode::_scan_external_changes() {
 	}
 
 	if (need_reload) {
-		// WOOZOO: Auto-reload without dialog
+		// WOOZOO: Auto-reload without dialog (external tools edit files while the editor is unfocused).
 		_reload_modified_scenes();
-		_reload_project_settings();
+		if (disk_changed_project) {
+			_reload_project_settings();
+		}
 	}
 }
 
@@ -2590,6 +2592,10 @@ void EditorNode::save_before_run() {
 }
 
 void EditorNode::try_autosave() {
+	// WOOZOO: Pull in external edits first so the run autosave never overwrites newer files on disk
+	// with stale in-memory scenes (focus-in scan does not happen while the editor is unfocused).
+	_scan_external_changes();
+
 	if (!bool(EDITOR_GET("run/auto_save/save_before_running"))) {
 		return;
 	}

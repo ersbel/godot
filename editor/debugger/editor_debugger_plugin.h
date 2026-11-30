@@ -48,6 +48,7 @@ private:
 	void _breaked(bool p_really_did, bool p_can_debug, const String &p_message, bool p_has_stackdump);
 	void _started();
 	void _stopped();
+	void _debug_data(const String &p_message, const Array &p_data);
 
 protected:
 	static void _bind_methods();
