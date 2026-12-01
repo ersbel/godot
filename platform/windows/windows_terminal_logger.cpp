@@ -70,7 +70,12 @@ void WindowsTerminalLogger::logv(const char *p_format, va_list p_list, bool p_er
 	WriteFile(h, cstr_buf.ptr(), cstr_buf.length(), &written, nullptr);
 
 #ifdef DEBUG_ENABLED
-	FlushFileBuffers(h);
+	// WOOZOO: only errors must reach the disk before a possible crash. Flushing every print blocks for a
+	// disk sync when stdout is a file (about 2 ms) and until the reader drains it when it is a pipe
+	// (about 13 ms per line), which stalls the game on each print().
+	if (p_err) {
+		FlushFileBuffers(h);
+	}
 #endif
 }
 
