@@ -952,7 +952,7 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	// This means it's technically viewed from a further distance, which warrants a narrower FOV.
 	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/default_fov", 70.0, "1,179,0.1,degrees")
 	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/default_z_near", 0.05, "0.01,10,0.01,or_greater,suffix:m")
-	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/default_z_far", 4000.0, "0.1,4000,0.1,or_greater,suffix:m")
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/default_z_far", 1000000.0, "0.1,1000000,0.1,or_greater,suffix:m") // woozoo-custom: space scale (stations km-wide, AU systems)
 
 	// 3D: Navigation
 	_initial_set("editors/3d/navigation/invert_x_axis", false, true);
@@ -1425,6 +1425,10 @@ void EditorSettings::create() {
 #ifndef DISABLE_DEPRECATED
 		singleton->_handle_setting_compatibility();
 #endif
+		// woozoo-custom: lift the old 4000 m default view distance once (it clips km-wide stations); any other value the user picked stays.
+		if (singleton->has_setting("editors/3d/default_z_far") && double(singleton->get_setting("editors/3d/default_z_far")) == 4000.0) {
+			singleton->set_setting("editors/3d/default_z_far", 1000000.0);
+		}
 
 		return;
 	}

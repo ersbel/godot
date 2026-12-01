@@ -7749,7 +7749,8 @@ void Node3DEditor::set_state(const Dictionary &p_state) {
 	}
 
 	if (d.has("zfar")) {
-		settings_zfar->set_value(double(d["zfar"]));
+		// woozoo-custom: a scene saved with a shorter view distance never clips below the editor default.
+		settings_zfar->set_value(MAX(double(d["zfar"]), double(EDITOR_GET("editors/3d/default_z_far"))));
 	}
 	if (d.has("znear")) {
 		settings_znear->set_value(double(d["znear"]));
