@@ -956,3 +956,15 @@ MeshInstance3D::MeshInstance3D() {
 	}
 #endif
 }
+
+MeshInstance3D::~MeshInstance3D() {
+	// Like GeometryInstance3D's override: empty the server slots before the Refs below free the materials.
+	// The server instance is freed later (VisualInstance3D) and updated first; one never drawn (headless, or
+	// freed in the frame it was made) had no dependency to clear the slot and read the freed material
+	// ("Parameter "material" is null").
+	for (int i = 0; i < surface_override_materials.size(); i++) {
+		if (surface_override_materials[i].is_valid()) {
+			RS::get_singleton()->instance_set_surface_override_material(get_instance(), i, RID());
+		}
+	}
+}
