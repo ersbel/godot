@@ -2046,6 +2046,28 @@ void GDScriptInstance::reload_members() {
 		if (member_indices_cache.has(E.key)) {
 			Variant value = members[member_indices_cache[E.key]];
 			new_members.write[E.value.index] = value;
+		} else {
+			// WOOZOO: a member added by a hot reload gets its type's default (empty Dictionary/Array, 0, ...) instead of
+			// null - the class initializer does not run again, and a null typed container broke running @tool plugins.
+			const GDScriptDataType &type = E.value.data_type;
+			if (type.kind == GDScriptDataType::BUILTIN && type.builtin_type != Variant::NIL && type.builtin_type != Variant::OBJECT) {
+				Callable::CallError ce;
+				Variant value;
+				Variant::construct(type.builtin_type, value, nullptr, 0, ce);
+				if (type.builtin_type == Variant::ARRAY && type.has_container_element_type(0)) {
+					const GDScriptDataType element = type.get_container_element_type_or_variant(0);
+					Array typed;
+					typed.set_typed(element.builtin_type, element.native_type, element.script_type_ref);
+					value = typed;
+				} else if (type.builtin_type == Variant::DICTIONARY && type.has_container_element_types()) {
+					const GDScriptDataType key = type.get_container_element_type_or_variant(0);
+					const GDScriptDataType val = type.get_container_element_type_or_variant(1);
+					Dictionary typed;
+					typed.set_typed(key.builtin_type, key.native_type, key.script_type_ref, val.builtin_type, val.native_type, val.script_type_ref);
+					value = typed;
+				}
+				new_members.write[E.value.index] = value;
+			}
 		}
 	}
 
