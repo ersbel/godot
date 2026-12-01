@@ -697,7 +697,10 @@ bool PlaceHolderScriptInstance::set(const StringName &p_name, const Variant &p_v
 	} else {
 		Variant defval;
 		if (script->get_property_default_value(p_name, defval)) {
-			if (Variant::evaluate(Variant::OP_NOT_EQUAL, defval, p_value)) {
+			// WOOZOO: a default of another type (`PackedStringArray = []` keeps the Array literal) has no != operator with the
+			// value, so evaluate() returned null and the value was dropped — the export converted crew_names.tres with empty
+			// lists and the game divided by zero. Keep the value unless it is known to equal the default (as the branch above).
+			if (!Variant::evaluate(Variant::OP_EQUAL, defval, p_value)) {
 				values[p_name] = p_value;
 			}
 			return true;

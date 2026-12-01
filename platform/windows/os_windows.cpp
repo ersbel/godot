@@ -496,6 +496,15 @@ Error OS_Windows::open_dynamic_library(const String &p_path, void *&p_library_ha
 		if (FileAccess::exists(load_path)) {
 			DirAccess::remove_absolute(load_path);
 		}
+		// woozoo-custom: still there = another editor process of the same project holds it open (a headless
+		// --export-release while the editor runs). Load a copy named after this process instead of failing:
+		// an export without its extensions converts scripted resources with empty properties.
+		if (FileAccess::exists(load_path)) {
+			load_path = path.get_base_dir().path_join(vformat("~%d_%s", get_process_id(), path.get_file()));
+			if (FileAccess::exists(load_path)) {
+				DirAccess::remove_absolute(load_path);
+			}
+		}
 
 		Error copy_err = DirAccess::copy_absolute(path, load_path);
 		if (copy_err) {
