@@ -883,6 +883,13 @@ Error SceneState::_parse_node(Node *p_owner, Node *p_node, int p_parent_idx, Has
 		Variant value = p_node->get(name);
 		bool use_deferred_node_path_bit = false;
 
+		// WOOZOO: a typed (non-object) script variable reads null while the node's script fails to load; saving that writes
+		// "= null" overrides that wipe the real values next time the scene opens (main.tscn PlayerShip, 2026-11-30). Such a
+		// variable can never legitimately be null, so leave it out.
+		if (value.get_type() == Variant::NIL && E.type != Variant::NIL && E.type != Variant::OBJECT && (E.usage & PROPERTY_USAGE_SCRIPT_VARIABLE)) {
+			continue;
+		}
+
 		if (E.type == Variant::OBJECT && E.hint == PROPERTY_HINT_NODE_TYPE) {
 			if (value.get_type() == Variant::OBJECT) {
 				if (Node *n = Object::cast_to<Node>(value)) {
