@@ -112,10 +112,6 @@ class SceneTreeFTI {
 		TraversalMode traversal_mode = TM_DEFAULT;
 		bool use_optimized_traversal_method = true;
 
-		// WOOZOO: the optimized traversal recurses only into Node3D children
-		// (setting physics/3d/physics_interpolation/skip_non_node3d_children, read each frame).
-		bool skip_non_node3d_children = true;
-
 		// DEBUGGING
 		bool periodic_debug_log = false;
 		uint32_t debug_node_count = 0;

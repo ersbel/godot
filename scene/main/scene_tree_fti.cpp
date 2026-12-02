@@ -53,6 +53,11 @@
 
 #endif
 
+// WOOZOO: the optimized traversal recurses only into Node3D children (setting
+// physics/3d/physics_interpolation/skip_non_node3d_children, read each frame in frame_update).
+// Kept out of the header: scene_tree.h includes it, so a member here rebuilds most of the engine.
+static bool skip_non_node3d_children = true;
+
 void SceneTreeFTI::_reset_node3d_flags(Node3D &r_node) {
 	r_node.data.fti_on_tick_xform_list = false;
 	r_node.data.fti_on_tick_property_list = false;
@@ -604,7 +609,7 @@ void SceneTreeFTI::_update_dirty_nodes(Node *p_node, uint32_t p_current_half_fra
 	// as visiting it on its own. In the optimized traversal every node that moved itself is on the depth lists,
 	// so the non-Node3D branches (components, timers, UI) can be skipped. The legacy traversal starts at the root
 	// with nothing active and still needs the whole tree.
-	if (data.skip_non_node3d_children) {
+	if (skip_non_node3d_children) {
 		for (Node3D *child : s->data.node3d_children) {
 			_update_dirty_nodes(child, p_current_half_frame, p_interpolation_fraction, p_active, child_parent_xform, p_depth + 1);
 		}
@@ -668,7 +673,7 @@ void SceneTreeFTI::frame_update(Node *p_root, bool p_frame_start) {
 			data.use_optimized_traversal_method = true;
 		} break;
 	}
-	data.skip_non_node3d_children = data.use_optimized_traversal_method && GLOBAL_GET_CACHED(bool, "physics/3d/physics_interpolation/skip_non_node3d_children");
+	skip_non_node3d_children = data.use_optimized_traversal_method && GLOBAL_GET_CACHED(bool, "physics/3d/physics_interpolation/skip_non_node3d_children");
 
 #ifdef GODOT_SCENE_TREE_FTI_VERIFY
 	_tests->frame_update(p_root, half_frame, interpolation_fraction);
