@@ -106,6 +106,8 @@ public:
 	EditorSelection *get_selection() const;
 	Ref<EditorSettings> get_editor_settings() const;
 	EditorToaster *get_editor_toaster() const;
+	int64_t get_output_log_seq() const;
+	Array get_output_log_since(int64_t p_seq) const;
 	EditorUndoRedoManager *get_editor_undo_redo() const;
 
 	Vector<Ref<Texture2D>> make_mesh_previews(const Vector<Ref<Mesh>> &p_meshes, Vector<Transform3D> *p_transforms, int p_preview_size);

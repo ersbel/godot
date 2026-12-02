@@ -102,10 +102,18 @@ void Shader::set_code(const String &p_code) {
 		// 2) Server does not do interaction with Resource filetypes, this is a scene level feature.
 		HashSet<Ref<ShaderInclude>> new_include_dependencies;
 		ShaderPreprocessor preprocessor;
-		Error result = preprocessor.preprocess(p_code, path, preprocessed_code, nullptr, nullptr, nullptr, &new_include_dependencies);
+		String error_text;
+		List<ShaderPreprocessor::FilePosition> error_position;
+		Error result = preprocessor.preprocess(p_code, path, preprocessed_code, &error_text, &error_position, nullptr, &new_include_dependencies);
 		if (result == OK) {
 			// This ensures previous include resources are not freed and then re-loaded during parse (which would make compiling slower)
 			include_dependencies = new_include_dependencies;
+		} else {
+			// WOOZOO: the preprocessor error (missing include, bad #if) was dropped; the compiler then reported a misleading
+			// "Unknown character '#'" without a file. Print it like the compiler does.
+			const String file = error_position.is_empty() ? path : error_position.back()->get().file;
+			const int line = error_position.is_empty() ? 0 : error_position.back()->get().line;
+			_err_print_error(nullptr, file.utf8().get_data(), line, error_text.utf8().get_data(), false, ERR_HANDLER_SHADER);
 		}
 	}
 

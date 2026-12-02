@@ -127,6 +127,19 @@ private:
 	int line_limit = 10000;
 
 	Vector<LogMessage> messages;
+
+	// WOOZOO: errors and warnings for tools (EditorInterface::get_output_log_since). Unlike the panel, not emptied by Clear or by
+	// clear-on-play, not hidden by the type filters or the search box, not cut at max_lines, and repeats are counted while collapsed.
+	// A repeat only joins the last entry, so an entry's occurrences are the consecutive numbers first_seq .. first_seq + count - 1.
+	struct HistoryEntry {
+		int64_t first_seq = 0;
+		int count = 0;
+		MessageType type = MSG_TYPE_ERROR;
+		String text;
+	};
+	Vector<HistoryEntry> history;
+	int64_t history_seq = 0;
+
 	// Maps MessageTypes to LogFilters for convenient access and storage (don't need 1 member per filter).
 	HashMap<MessageType, LogFilter *> type_filter_map;
 
@@ -184,6 +197,9 @@ public:
 	void deinit();
 
 	void clear();
+
+	int64_t get_history_seq() const { return history_seq; }
+	Array get_history_since(int64_t p_seq) const;
 
 	EditorLog();
 	~EditorLog();

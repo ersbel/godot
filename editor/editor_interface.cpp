@@ -39,6 +39,7 @@
 #include "editor/docks/filesystem_dock.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/editor_main_screen.h"
+#include "editor/editor_log.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/file_system/editor_paths.h"
@@ -105,6 +106,15 @@ Ref<EditorSettings> EditorInterface::get_editor_settings() const {
 
 EditorToaster *EditorInterface::get_editor_toaster() const {
 	return EditorToaster::get_singleton();
+}
+
+// WOOZOO: the Output panel's errors and warnings for tools — the panel itself drops lines (Clear, clear on play, filters, max_lines).
+int64_t EditorInterface::get_output_log_seq() const {
+	return EditorNode::get_log()->get_history_seq();
+}
+
+Array EditorInterface::get_output_log_since(int64_t p_seq) const {
+	return EditorNode::get_log()->get_history_since(p_seq);
 }
 
 EditorUndoRedoManager *EditorInterface::get_editor_undo_redo() const {
@@ -853,6 +863,8 @@ void EditorInterface::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_selection"), &EditorInterface::get_selection);
 	ClassDB::bind_method(D_METHOD("get_editor_settings"), &EditorInterface::get_editor_settings);
 	ClassDB::bind_method(D_METHOD("get_editor_toaster"), &EditorInterface::get_editor_toaster);
+	ClassDB::bind_method(D_METHOD("get_output_log_seq"), &EditorInterface::get_output_log_seq);
+	ClassDB::bind_method(D_METHOD("get_output_log_since", "seq"), &EditorInterface::get_output_log_since);
 	ClassDB::bind_method(D_METHOD("get_editor_undo_redo"), &EditorInterface::get_editor_undo_redo);
 
 	ClassDB::bind_method(D_METHOD("make_mesh_previews", "meshes", "preview_size"), &EditorInterface::_make_mesh_previews);

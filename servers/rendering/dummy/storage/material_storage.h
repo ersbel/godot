@@ -48,6 +48,7 @@ private:
 
 	struct DummyShader {
 		HashMap<StringName, ShaderLanguage::ShaderNode::Uniform> uniforms;
+		String path; // WOOZOO: compile errors name the file
 	};
 
 	mutable RID_Owner<DummyShader> shader_owner;
@@ -95,7 +96,7 @@ public:
 	virtual void shader_free(RID p_rid) override;
 
 	virtual void shader_set_code(RID p_shader, const String &p_code) override;
-	virtual void shader_set_path_hint(RID p_shader, const String &p_code) override {}
+	virtual void shader_set_path_hint(RID p_shader, const String &p_path) override;
 
 	virtual String shader_get_code(RID p_shader) const override { return ""; }
 	virtual void get_shader_parameter_list(RID p_shader, List<PropertyInfo> *p_param_list) const override;

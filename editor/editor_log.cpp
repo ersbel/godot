@@ -261,7 +261,43 @@ void EditorLog::clear() {
 	_clear_request();
 }
 
+Array EditorLog::get_history_since(int64_t p_seq) const {
+	Array out;
+	for (int i = history.size() - 1; i >= 0; i--) {
+		const HistoryEntry &entry = history[i];
+		const int64_t last_seq = entry.first_seq + entry.count - 1;
+		if (last_seq <= p_seq) {
+			break; // Entries are in seq order.
+		}
+		Dictionary d;
+		d["type"] = entry.type == MSG_TYPE_WARNING ? "warning" : "error";
+		d["text"] = entry.text;
+		d["count"] = (int)MIN((int64_t)entry.count, last_seq - p_seq);
+		d["seq"] = last_seq;
+		out.push_back(d);
+	}
+	out.reverse();
+	return out;
+}
+
 void EditorLog::_process_message(const String &p_msg, MessageType p_type, bool p_clear) {
+	if (p_type == MSG_TYPE_ERROR || p_type == MSG_TYPE_WARNING) {
+		history_seq++;
+		if (!history.is_empty() && history[history.size() - 1].type == p_type && history[history.size() - 1].text == p_msg) {
+			history.write[history.size() - 1].count++;
+		} else {
+			if (history.size() >= 20000) {
+				history = history.slice(5000); // Drop the oldest quarter at once, not one entry per message.
+			}
+			HistoryEntry entry;
+			entry.first_seq = history_seq;
+			entry.count = 1;
+			entry.type = p_type;
+			entry.text = p_msg;
+			history.push_back(entry);
+		}
+	}
+
 	if (messages.size() > 0 && messages[messages.size() - 1].text == p_msg && messages[messages.size() - 1].type == p_type) {
 		// If previous message is the same as the new one, increase previous count rather than adding another
 		// instance to the messages list.
