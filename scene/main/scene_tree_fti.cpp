@@ -596,8 +596,23 @@ void SceneTreeFTI::_update_dirty_nodes(Node *p_node, uint32_t p_current_half_fra
 	s->_clear_dirty_bits(Node3D::DIRTY_GLOBAL_INTERPOLATED_TRANSFORM);
 
 	// Recurse to children.
+	const Transform3D *child_parent_xform = s->data.fti_global_xform_interp_set ? &s->data.global_transform_interpolated : &s->data.global_transform;
+
+	// WOOZOO: a Node3D below a non-Node3D child neither inherits this node's xform nor its visibility
+	// (its data.parent is null: Node3D NOTIFICATION_ENTER_TREE, is_visible_in_tree, _propagate_transform_changed
+	// all follow data.parent / data.node3d_children only), so visiting it from here computes the same values
+	// as visiting it on its own. In the optimized traversal every node that moved itself is on the depth lists,
+	// so the non-Node3D branches (components, timers, UI) can be skipped. The legacy traversal starts at the root
+	// with nothing active and still needs the whole tree.
+	if (data.skip_non_node3d_children) {
+		for (Node3D *child : s->data.node3d_children) {
+			_update_dirty_nodes(child, p_current_half_frame, p_interpolation_fraction, p_active, child_parent_xform, p_depth + 1);
+		}
+		return;
+	}
+
 	for (Node *node : p_node->iterate_children()) {
-		_update_dirty_nodes(node, p_current_half_frame, p_interpolation_fraction, p_active, s->data.fti_global_xform_interp_set ? &s->data.global_transform_interpolated : &s->data.global_transform, p_depth + 1);
+		_update_dirty_nodes(node, p_current_half_frame, p_interpolation_fraction, p_active, child_parent_xform, p_depth + 1);
 	}
 }
 
@@ -653,6 +668,7 @@ void SceneTreeFTI::frame_update(Node *p_root, bool p_frame_start) {
 			data.use_optimized_traversal_method = true;
 		} break;
 	}
+	data.skip_non_node3d_children = data.use_optimized_traversal_method && GLOBAL_GET_CACHED(bool, "physics/3d/physics_interpolation/skip_non_node3d_children");
 
 #ifdef GODOT_SCENE_TREE_FTI_VERIFY
 	_tests->frame_update(p_root, half_frame, interpolation_fraction);
@@ -764,6 +780,9 @@ SceneTreeFTI::SceneTreeFTI() {
 
 	Variant traversal_mode_string = GLOBAL_DEF("physics/3d/physics_interpolation/scene_traversal", "DEFAULT");
 	ProjectSettings::get_singleton()->set_custom_property_info(PropertyInfo(Variant::STRING, "physics/3d/physics_interpolation/scene_traversal", PROPERTY_HINT_ENUM, "DEFAULT,Legacy,Debug"));
+
+	// WOOZOO: false = the optimized traversal also walks non-Node3D children (stock behavior). Can change at runtime.
+	GLOBAL_DEF("physics/3d/physics_interpolation/skip_non_node3d_children", true);
 
 	data.traversal_mode = TM_DEFAULT;
 
