@@ -49,6 +49,8 @@
 #include "scene/gui/flow_container.h"
 #include "scene/main/timer.h"
 #include "scene/resources/font.h"
+#include "scene/resources/shader.h"
+#include "scene/resources/shader_include.h"
 #include "servers/display/display_server.h"
 
 void EditorLog::_error_handler(void *p_self, const char *p_func, const char *p_file, int p_line, const char *p_error, const char *p_errorexp, bool p_editor_notify, ErrorHandlerType p_type) {
@@ -217,6 +219,12 @@ void EditorLog::_meta_clicked(const String &p_meta) {
 	if (path.begins_with("res://")) {
 		if (ResourceLoader::exists(path)) {
 			const Ref<Resource> res = ResourceLoader::load(path);
+			// WOOZOO: shader errors name their file, but the script editor has no editor for a shader ("Parameter "seb" is
+			// null", nothing opened) — open it like a double click in the FileSystem dock (shader editor).
+			if (Object::cast_to<Shader>(*res) || Object::cast_to<ShaderInclude>(*res)) {
+				EditorNode::get_singleton()->edit_resource(res);
+				return;
+			}
 			ScriptEditor::get_singleton()->edit(res, line, 0);
 			InspectorDock::get_singleton()->edit_resource(res);
 		}
