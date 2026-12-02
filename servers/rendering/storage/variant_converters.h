@@ -253,8 +253,39 @@ void convert_item_std140(const T &p_item, P *p_write, bool p_compact = false) {
 	VariantConverterStd140<T>::template convert<P>(p_item, p_write, p_compact);
 }
 
+// woozoo-custom: a packed array of exactly T (PackedVector2/3/4Array) is copied item by item without going through
+// Array + Variant per item (the slow path below gives the same values). A material with vec4 arrays (ShaderMaterial
+// set_shader_parameter of a PackedVector4Array) refilled its whole UBO this way on every change: 500 ships with
+// shader turret arrays spent ~11 % of the main thread here (2026-12-02).
+template <typename T, typename P>
+Vector<P> convert_packed_std140(const Vector<T> &p_items) {
+	constexpr int elements = VariantConverterStd140<T>::Elements;
+	const int items = p_items.size();
+	Vector<P> result;
+	result.resize(items * elements);
+	P *write = result.ptrw();
+	const T *read = p_items.ptr();
+	for (int i = 0; i < items; i++) {
+		convert_item_std140<T, P>(read[i], write + (i * elements), true);
+	}
+	return result;
+}
+
 template <typename T, typename P>
 Vector<P> convert_array_std140(const Variant &p_variant, [[maybe_unused]] bool p_linear_color = false) {
+	if constexpr (std::is_same_v<T, Vector4>) {
+		if (p_variant.get_type() == Variant::PACKED_VECTOR4_ARRAY) {
+			return convert_packed_std140<T, P>(p_variant.operator PackedVector4Array());
+		}
+	} else if constexpr (std::is_same_v<T, Vector3>) {
+		if (p_variant.get_type() == Variant::PACKED_VECTOR3_ARRAY) {
+			return convert_packed_std140<T, P>(p_variant.operator PackedVector3Array());
+		}
+	} else if constexpr (std::is_same_v<T, Vector2>) {
+		if (p_variant.get_type() == Variant::PACKED_VECTOR2_ARRAY) {
+			return convert_packed_std140<T, P>(p_variant.operator PackedVector2Array());
+		}
+	}
 	if (is_convertible_array(p_variant.get_type())) {
 		// Slow path, convert Variant arrays and some packed arrays manually into primitive types.
 		const Array &array = p_variant;
