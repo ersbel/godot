@@ -875,6 +875,10 @@ Error GDScript::reload(bool p_keep_state) {
 			Vector<ScriptLanguage::StackInfo> si;
 			// TODO: Provide the script function as the first argument.
 			EngineDebugger::get_script_debugger()->send_error("GDScript::reload", get_script_path(), warning.start_line, warning.get_name(), warning.get_message(), false, ERR_HANDLER_WARNING, si);
+		} else {
+			// WOOZOO: with no debugger attached (headless runs, unit tests, the editor itself) the warning went nowhere.
+			// Print it like any other warning so loggers, log files and the editor Output panel see it.
+			_err_print_error("GDScript::reload", get_script_path().utf8().get_data(), warning.start_line, warning.get_name(), warning.get_message(), false, ERR_HANDLER_WARNING);
 		}
 	}
 #endif
