@@ -341,8 +341,18 @@ RenderingDeviceEnums::DeviceType RenderingServerDefault::get_video_adapter_type(
 	return RSG::utilities->get_video_adapter_type();
 }
 
-void RenderingServerDefault::set_frame_profiling_enabled(bool p_enable) {
+// WOOZOO: _draw reads capturing_timestamps twice (resize the profile, then write[i]); flipped from the main thread in between
+// that is CRASH_BAD_INDEX. With a render thread the flag changes there, between frames.
+void RenderingServerDefault::_set_frame_profiling(bool p_enable) {
 	RSG::utilities->capturing_timestamps = p_enable;
+}
+
+void RenderingServerDefault::set_frame_profiling_enabled(bool p_enable) {
+	if (create_thread) {
+		command_queue.push(this, &RenderingServerDefault::_set_frame_profiling, p_enable);
+	} else {
+		_set_frame_profiling(p_enable);
+	}
 }
 
 uint64_t RenderingServerDefault::get_frame_profile_frame() {
@@ -375,7 +385,7 @@ void RenderingServerDefault::sdfgi_set_debug_probe_select(const Vector3 &p_posit
 }
 
 void RenderingServerDefault::set_print_gpu_profile(bool p_enable) {
-	RSG::utilities->capturing_timestamps = p_enable;
+	set_frame_profiling_enabled(p_enable);
 	print_gpu_profile = p_enable;
 }
 
@@ -465,13 +475,35 @@ void RenderingServerDefault::draw(bool p_present, double frame_step) {
 	}
 }
 
-void RenderingServerDefault::tick() {
+// WOOZOO: tick() and pre_draw() come from the main thread (SceneTree). With a render thread they touch its data — the
+// canvas/instance prev-curr transforms and interpolation lists, and MultiMesh interpolation, which uploads the interpolated
+// buffer (RD::buffer_update, render thread only: "can only be called from the render thread" every frame and the buffer never
+// reaches the GPU) while the render thread draws. So they are queued like every other server call.
+// pre_draw still reads Engine's interpolation fraction on the render thread: Main::iteration syncs the queue after process
+// and before the next iteration sets a new fraction, so it is this frame's value.
+void RenderingServerDefault::_tick() {
 	RSG::canvas->tick();
 	RSG::scene->tick();
 }
 
-void RenderingServerDefault::pre_draw(bool p_will_draw) {
+void RenderingServerDefault::_pre_draw(bool p_will_draw) {
 	RSG::scene->pre_draw(p_will_draw);
+}
+
+void RenderingServerDefault::tick() {
+	if (create_thread) {
+		command_queue.push(this, &RenderingServerDefault::_tick);
+	} else {
+		_tick();
+	}
+}
+
+void RenderingServerDefault::pre_draw(bool p_will_draw) {
+	if (create_thread) {
+		command_queue.push(this, &RenderingServerDefault::_pre_draw, p_will_draw);
+	} else {
+		_pre_draw(p_will_draw);
+	}
 }
 
 void RenderingServerDefault::_call_on_render_thread(const Callable &p_callable) {

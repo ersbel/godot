@@ -97,6 +97,11 @@ class RenderingServerDefault : public RenderingServer {
 
 	void _call_on_render_thread(const Callable &p_callable);
 
+	// WOOZOO: with a render thread these run there (queued), not on the main thread — see tick()/pre_draw().
+	void _tick();
+	void _pre_draw(bool p_will_draw);
+	void _set_frame_profiling(bool p_enable);
+
 public:
 	//if editor is redrawing when it shouldn't, enable this and put a breakpoint in _changes_changed()
 	//#define DEBUG_CHANGES
