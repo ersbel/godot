@@ -2317,6 +2317,9 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	GLOBAL_DEF("debug/file_logging/enable_file_logging.pc", true);
 	GLOBAL_DEF("debug/file_logging/log_path", "user://logs/godot.log");
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "debug/file_logging/max_log_files", PROPERTY_HINT_RANGE, "0,20,1,or_greater"), 5);
+	// WOOZOO: headless runs (tests, tools, CI) log to their own rotation so they don't push windowed play logs out
+	// of `log_path` (max_log_files). Empty = upstream behavior (same path).
+	GLOBAL_DEF("debug/file_logging/headless_log_path", "");
 
 	// If `--log-file` is used to override the log path, allow creating logs for the project manager or editor
 	// and even if file logging is disabled in the Project Settings.
@@ -2335,6 +2338,10 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		} else {
 			base_path = GLOBAL_GET("debug/file_logging/log_path");
 			max_files = GLOBAL_GET("debug/file_logging/max_log_files");
+			const String headless_path = GLOBAL_GET("debug/file_logging/headless_log_path");
+			if (display_driver == NULL_DISPLAY_DRIVER && !headless_path.is_empty()) {
+				base_path = headless_path;
+			}
 		}
 		OS::get_singleton()->add_logger(memnew(RotatedFileLogger(base_path, max_files)));
 	}
