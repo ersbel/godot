@@ -7386,9 +7386,13 @@ void RenderingDevice::_check_transfer_worker_index_array(IndexArray *p_index_arr
 
 void RenderingDevice::_submit_transfer_workers(RDD::CommandBufferID p_draw_command_buffer) {
 	MutexLock transfer_worker_lock(transfer_worker_pool_mutex);
+	// WOOZOO: with spare workers on, every recording worker is submitted with the frame, not only those the draw needs.
+	// Uploads not drawn yet (far station meshes) otherwise keep each worker recording and full, so every upload made a new
+	// spare until the pool was full and then waited as before. Submitted with the frame, they finish a few frames later.
+	const bool submit_all = p_draw_command_buffer && transfer_worker_spare_staging_max > 0;
 	for (uint32_t i = 0; i < transfer_worker_pool_size; i++) {
 		TransferWorker *worker = transfer_worker_pool[i];
-		if (p_draw_command_buffer) {
+		if (p_draw_command_buffer && !submit_all) {
 			MutexLock lock(worker->operations_mutex);
 			if (worker->operations_processed >= transfer_worker_operation_used_by_draw[worker->index]) {
 				// The operation used by the draw has already been processed, we don't need to wait on the worker.
