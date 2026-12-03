@@ -195,6 +195,7 @@ class EditorHelp : public VBoxContainer {
 	inline static LocalVector<DocData::ClassDoc> _docs_to_add;
 	inline static LocalVector<String> _docs_to_remove;
 	inline static LocalVector<String> _docs_to_remove_by_path;
+	inline static LocalVector<String> _regen_script_paths; // WOOZOO: filled on the main thread, read by loader_thread (not the live filesystem tree).
 
 	static void _wait_for_thread(Thread &p_thread = worker_thread);
 	static void _load_doc_thread(void *p_udata);
@@ -204,7 +205,7 @@ class EditorHelp : public VBoxContainer {
 	static void _load_script_doc_cache_thread(void *p_udata);
 	static void _regen_script_doc_thread(void *p_udata);
 	static void _finish_regen_script_doc_thread(void *p_udata);
-	static void _reload_scripts_documentation(EditorFileSystemDirectory *p_dir);
+	static void _collect_script_paths(EditorFileSystemDirectory *p_dir, LocalVector<String> &r_paths);
 	static void _delete_script_doc_cache();
 	static void _compute_doc_version_hash();
 

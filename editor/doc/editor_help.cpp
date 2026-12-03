@@ -3175,7 +3175,12 @@ void EditorHelp::regenerate_script_doc_cache() {
 
 	_wait_for_thread(worker_thread);
 	_wait_for_thread(loader_thread);
-	loader_thread.start(_regen_script_doc_thread, EditorFileSystem::get_singleton()->get_filesystem());
+	// WOOZOO: collect the script paths here on the main thread and give loader_thread only the list. A scan that runs while
+	// loader_thread works frees the EditorFileSystemDirectory tree (scan() swaps in a new one) or edits its file lists
+	// (scan_changes), so walking the tree from the thread read freed FileInfo (editor crash after a reimport/rescan at startup).
+	_regen_script_paths.clear();
+	_collect_script_paths(EditorFileSystem::get_singleton()->get_filesystem(), _regen_script_paths);
+	loader_thread.start(_regen_script_doc_thread, nullptr);
 }
 
 // Runs on worker_thread since it writes to DocData.
@@ -3187,12 +3192,11 @@ void EditorHelp::_finish_regen_script_doc_thread(void *p_udata) {
 	OS::get_singleton()->benchmark_end_measure("EditorHelp", "Generate Script Documentation");
 }
 
-// Runs on loader_thread since _reload_scripts_documentation calls ResourceLoader::load().
+// Runs on loader_thread since it calls ResourceLoader::load().
 // Avoids deadlocks of worker_thread needing main thread for load task dispatching, but main thread waiting on worker_thread.
 void EditorHelp::_regen_script_doc_thread(void *p_udata) {
 	OS::get_singleton()->benchmark_begin_measure("EditorHelp", "Generate Script Documentation");
 
-	EditorFileSystemDirectory *dir = static_cast<EditorFileSystemDirectory *>(p_udata);
 	_script_docs_loaded.set_to(false);
 
 	// Ignore changes from filesystem scan since script docs will be now.
@@ -3200,27 +3204,32 @@ void EditorHelp::_regen_script_doc_thread(void *p_udata) {
 	_docs_to_remove.clear();
 	_docs_to_remove_by_path.clear();
 
-	_reload_scripts_documentation(dir);
+	// Force compile all scripts, which should generate their documentation.
+	for (const String &path : _regen_script_paths) {
+		Ref<Script> scr = ResourceLoader::load(path);
+		if (scr.is_valid()) {
+			for (const DocData::ClassDoc &cd : scr->get_documentation()) {
+				_docs_to_add.push_back(cd);
+			}
+		}
+	}
 
 	// All ResourceLoader::load() calls are done, so we can no longer deadlock with main thread.
 	// Switch to back to worker_thread from loader_thread to resynchronize access to DocData.
 	worker_thread.start(_finish_regen_script_doc_thread, nullptr);
 }
 
-void EditorHelp::_reload_scripts_documentation(EditorFileSystemDirectory *p_dir) {
-	// Recursively force compile all scripts, which should generate their documentation.
+void EditorHelp::_collect_script_paths(EditorFileSystemDirectory *p_dir, LocalVector<String> &r_paths) {
+	if (!p_dir) {
+		return;
+	}
 	for (int i = 0; i < p_dir->get_subdir_count(); i++) {
-		_reload_scripts_documentation(p_dir->get_subdir(i));
+		_collect_script_paths(p_dir->get_subdir(i), r_paths);
 	}
 
 	for (int i = 0; i < p_dir->get_file_count(); i++) {
 		if (ClassDB::is_parent_class(p_dir->get_file_type(i), SNAME("Script"))) {
-			Ref<Script> scr = ResourceLoader::load(p_dir->get_file_path(i));
-			if (scr.is_valid()) {
-				for (const DocData::ClassDoc &cd : scr->get_documentation()) {
-					_docs_to_add.push_back(cd);
-				}
-			}
+			r_paths.push_back(p_dir->get_file_path(i));
 		}
 	}
 }
