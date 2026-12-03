@@ -302,6 +302,13 @@ void RenderingServerDefault::finish() {
 			server_task_id = WorkerThreadPool::INVALID_TASK_ID;
 		}
 		server_thread = Thread::MAIN_ID;
+		// WOOZOO: hand the main RD back to this thread (the mirror of _assign_mt_ids) — the display server deletes it here after the
+		// render thread is gone, and RenderingDevice::finalize refused a caller that is not its render thread: an ERROR at every exit
+		// and the device's resources never released.
+		RenderingDevice *rd = RenderingDevice::get_singleton();
+		if (rd) {
+			rd->make_current();
+		}
 	} else {
 		_finish();
 	}
