@@ -673,6 +673,15 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 	GDScriptLanguage::get_singleton()->enter_function(&call_level, p_instance, this, stack, &ip, &line);
 
 #ifdef DEBUG_ENABLED
+	// WOOZOO: a call on another thread holds this bytecode — GDScript::reload refuses until it returns (see off_main_calls).
+	GDScript *off_main_root = nullptr;
+	if (_script && !Thread::is_main_thread()) {
+		off_main_root = _script->get_root_script();
+		off_main_root->off_main_calls.increment();
+	}
+#endif
+
+#ifdef DEBUG_ENABLED
 #define GD_ERR_BREAK(m_cond) \
 	{ \
 		if (unlikely(m_cond)) { \
@@ -4019,6 +4028,12 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 		const Variant *args[1] = { &retvalue };
 		p_state->completed.emit(args, 1);
 	}
+
+#ifdef DEBUG_ENABLED
+	if (off_main_root) {
+		off_main_root->off_main_calls.decrement();
+	}
+#endif
 
 	GDScriptLanguage::get_singleton()->exit_function();
 

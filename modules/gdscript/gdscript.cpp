@@ -754,6 +754,16 @@ Error GDScript::reload(bool p_keep_state) {
 		ERR_FAIL_V_MSG(ERR_ALREADY_IN_USE, "Cannot reload script while instances exist.");
 	}
 
+#ifdef DEBUG_ENABLED
+	// WOOZOO: recompiling frees the functions and members that calls on other threads are running (editor live reload into a
+	// game with worker-thread GDScript, editor plugin hot reload with its own threads — access violations). Keep the old code.
+	// A call that starts on another thread while the recompile runs is not covered (it looked its function up before).
+	if (get_root_script()->off_main_calls.get() > 0) {
+		reloading = false;
+		ERR_FAIL_V_MSG(ERR_BUSY, vformat("Cannot reload script \"%s\" while its functions run on another thread — the old code stays until the game or editor restarts.", get_script_path()));
+	}
+#endif
+
 	String basedir = path;
 
 	if (basedir.is_empty()) {

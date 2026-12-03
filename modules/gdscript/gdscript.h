@@ -61,6 +61,11 @@ class GDScript : public Script {
 	bool valid = false;
 	bool reloading = false;
 	bool _is_abstract = false;
+#ifdef DEBUG_ENABLED
+	// WOOZOO: calls of this script's functions (inner classes included — counted on the root script) running right now on
+	// threads other than the main one. reload() refuses while any run: recompiling frees the bytecode and members under them.
+	SafeNumeric<uint32_t> off_main_calls;
+#endif
 
 	struct MemberInfo {
 		int index = 0;
