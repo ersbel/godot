@@ -1704,11 +1704,20 @@ private:
 		uint64_t operations_submitted = 0;
 		uint64_t operations_counter = 0;
 		BinaryMutex operations_mutex;
+		// WOOZOO: made instead of waiting on a busy worker (counted in transfer_worker_spare_staging).
+		bool spare = false;
+		// WOOZOO: frame whose draw waits on the last submission (done once that frame's fence was waited).
+		uint64_t submitted_frame = 0;
+		uint64_t last_used_usec = 0;
 	};
 
 	TightLocalVector<TransferWorker *> transfer_worker_pool;
 	uint32_t transfer_worker_pool_size = 0;
 	uint32_t transfer_worker_pool_max_size = 1;
+	// WOOZOO: rendering/rendering_device/transfer_worker/spare_staging_max_mb in bytes (0 = upstream: always wait).
+	uint64_t transfer_worker_spare_staging_max = 0;
+	SafeNumeric<uint64_t> transfer_worker_spare_staging;
+	uint64_t transfer_worker_completed_frame = 0; // Guarded by transfer_worker_pool_mutex.
 	TightLocalVector<uint64_t> transfer_worker_operation_used_by_draw;
 	LocalVector<uint32_t> transfer_worker_pool_available_list;
 	LocalVector<RDD::TextureBarrier> transfer_worker_pool_texture_barriers;
@@ -1731,6 +1740,7 @@ private:
 	void _submit_transfer_barriers(RDD::CommandBufferID p_draw_command_buffer);
 	void _wait_for_transfer_workers();
 	void _free_transfer_workers();
+	void _trim_spare_transfer_workers();
 
 	/***********************/
 	/**** COMMAND GRAPH ****/

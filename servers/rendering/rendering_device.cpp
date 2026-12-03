@@ -7128,6 +7128,7 @@ RenderingDevice::TransferWorker *RenderingDevice::_acquire_transfer_worker(uint3
 	uint32_t available_list_index = 0;
 	bool transfer_worker_busy = true;
 	bool transfer_worker_full = true;
+	bool make_spare = false;
 	{
 		MutexLock pool_lock(transfer_worker_pool_mutex);
 
@@ -7143,10 +7144,14 @@ RenderingDevice::TransferWorker *RenderingDevice::_acquire_transfer_worker(uint3
 			TransferWorker *candidate_worker = transfer_worker_pool[worker_index];
 			candidate_worker->thread_mutex.lock();
 
+			// WOOZOO: a submission whose frame the GPU already finished waits on nothing and empties the staging buffer, so rank it as idle.
+			bool candidate_worker_done = transfer_worker_spare_staging_max > 0 && candidate_worker->submitted && candidate_worker->submitted_frame <= transfer_worker_completed_frame;
+			uint32_t size_in_use = candidate_worker_done ? 0 : candidate_worker->staging_buffer_size_in_use;
+
 			// Figure out if the worker can fit the transfer.
-			uint32_t alignment_offset = _get_alignment_offset(candidate_worker->staging_buffer_size_in_use, p_required_align);
-			uint32_t required_size = candidate_worker->staging_buffer_size_in_use + p_transfer_size + alignment_offset;
-			bool candidate_worker_busy = candidate_worker->submitted;
+			uint32_t alignment_offset = _get_alignment_offset(size_in_use, p_required_align);
+			uint32_t required_size = size_in_use + p_transfer_size + alignment_offset;
+			bool candidate_worker_busy = candidate_worker->submitted && !candidate_worker_done;
 			bool candidate_worker_full = required_size > candidate_worker->staging_buffer_size_allocated;
 			bool pick_candidate = false;
 			if (!candidate_worker_busy && !candidate_worker_full) {
@@ -7188,6 +7193,19 @@ RenderingDevice::TransferWorker *RenderingDevice::_acquire_transfer_worker(uint3
 			}
 		}
 
+		if (transfer_worker != nullptr && transfer_worker_spare_staging_max > 0 && transfer_worker_pool_size < transfer_worker_pool_max_size) {
+			// WOOZOO: the pick would make this thread wait on the GPU (its last submission still runs, or its full staging buffer must be
+			// submitted and waited on), which stalled the render thread 40-58 ms on station meshes. Make a spare worker instead while the
+			// spare staging stays within its budget; the busy one stays available and is submitted with the frame as before.
+			bool pick_waits = transfer_worker_busy || (transfer_worker_full && transfer_worker->recording);
+			uint64_t spare_staging = Math::next_power_of_2(MAX(p_transfer_size, 16u * 1024u));
+			if (pick_waits && transfer_worker_spare_staging.get() + spare_staging <= transfer_worker_spare_staging_max) {
+				transfer_worker->thread_mutex.unlock();
+				transfer_worker = nullptr;
+				make_spare = true;
+			}
+		}
+
 		if (transfer_worker != nullptr) {
 			// A worker was picked, remove it from the available list.
 			transfer_worker_pool_available_list.remove_at(available_list_index);
@@ -7203,10 +7221,15 @@ RenderingDevice::TransferWorker *RenderingDevice::_acquire_transfer_worker(uint3
 			transfer_worker->command_pool = driver->command_pool_create(transfer_queue_family, RDD::COMMAND_BUFFER_TYPE_PRIMARY);
 			transfer_worker->command_buffer = driver->command_buffer_create(transfer_worker->command_pool);
 			transfer_worker->index = transfer_worker_index;
+			transfer_worker->spare = make_spare;
 			transfer_worker_pool[transfer_worker_index] = transfer_worker;
 			transfer_worker_operation_used_by_draw[transfer_worker_index] = 0;
 			transfer_worker->thread_mutex.lock();
 		}
+	}
+
+	if (transfer_worker->spare) {
+		transfer_worker->last_used_usec = OS::get_singleton()->get_ticks_usec();
 	}
 
 	if (transfer_worker->submitted) {
@@ -7240,6 +7263,10 @@ RenderingDevice::TransferWorker *RenderingDevice::_acquire_transfer_worker(uint3
 			}
 
 			uint32_t new_staging_buffer_size = Math::next_power_of_2(expected_buffer_size);
+			if (transfer_worker->spare) {
+				// WOOZOO: a spare that grows may pass the budget by its own growth; the budget only stops new spares.
+				transfer_worker_spare_staging.add(new_staging_buffer_size - transfer_worker->staging_buffer_size_allocated);
+			}
 			transfer_worker->staging_buffer_size_allocated = new_staging_buffer_size;
 			transfer_worker->staging_buffer = driver->buffer_create(new_staging_buffer_size, RDD::BUFFER_USAGE_TRANSFER_FROM_BIT, RDD::MEMORY_ALLOCATION_TYPE_CPU, frames_drawn);
 		}
@@ -7284,6 +7311,7 @@ void RenderingDevice::_submit_transfer_worker(TransferWorker *p_transfer_worker,
 	}
 
 	p_transfer_worker->submitted = true;
+	p_transfer_worker->submitted_frame = frames_drawn - 1; // The frame being recorded (frames_drawn counts the one begun).
 
 	{
 		MutexLock lock(p_transfer_worker->operations_mutex);
@@ -7407,12 +7435,51 @@ void RenderingDevice::_free_transfer_workers() {
 	for (uint32_t i = 0; i < transfer_worker_pool_size; i++) {
 		TransferWorker *worker = transfer_worker_pool[i];
 		driver->fence_free(worker->command_fence);
-		driver->buffer_free(worker->staging_buffer);
+		if (worker->staging_buffer.id != 0) { // WOOZOO: a trimmed spare has none.
+			driver->buffer_free(worker->staging_buffer);
+		}
 		driver->command_pool_free(worker->command_pool);
 		memdelete(worker);
 	}
 
 	transfer_worker_pool_size = 0;
+	transfer_worker_spare_staging.set(0);
+}
+
+void RenderingDevice::_trim_spare_transfer_workers() {
+	// WOOZOO: called at frame begin after the frame's fence wait. Records which frame the GPU finished (submissions before it wait on
+	// nothing) and gives back the staging buffers of spare workers that were not used for a second, so a burst of uploads
+	// (station meshes) does not keep up to the budget allocated.
+	const uint64_t idle_usec = 1000000;
+	uint64_t now = OS::get_singleton()->get_ticks_usec();
+	MutexLock pool_lock(transfer_worker_pool_mutex);
+	transfer_worker_completed_frame = frames_drawn >= frames.size() ? frames_drawn - frames.size() : 0;
+	if (transfer_worker_spare_staging.get() == 0) {
+		return;
+	}
+
+	// Workers in the available list are not held by any thread.
+	for (uint32_t index : transfer_worker_pool_available_list) {
+		TransferWorker *worker = transfer_worker_pool[index];
+		MutexLock lock(worker->thread_mutex);
+		if (!worker->spare || worker->staging_buffer.id == 0 || worker->recording || now - worker->last_used_usec < idle_usec) {
+			continue;
+		}
+
+		if (worker->submitted) {
+			if (worker->submitted_frame > transfer_worker_completed_frame) {
+				continue;
+			}
+
+			_wait_for_transfer_worker(worker);
+		}
+
+		driver->buffer_free(worker->staging_buffer);
+		worker->staging_buffer = RDD::BufferID();
+		transfer_worker_spare_staging.sub(worker->staging_buffer_size_allocated);
+		worker->staging_buffer_size_allocated = 0;
+		worker->max_transfer_size = 0;
+	}
 }
 
 /***********************/
@@ -8050,6 +8117,10 @@ void RenderingDevice::_begin_frame(bool p_presented) {
 	// Before writing to this frame, wait for it to be finished.
 	_stall_for_frame(frame);
 
+	if (transfer_worker_spare_staging_max > 0) {
+		_trim_spare_transfer_workers();
+	}
+
 	if (command_pool_reset_enabled) {
 		GodotProfileZoneGrouped(_profile_zone, "driver->command_pool_reset");
 		bool reset = driver->command_pool_reset(frames[frame].command_pool);
@@ -8435,6 +8506,7 @@ Error RenderingDevice::initialize(RenderingContextDriver *p_context, DisplayServ
 
 	// Use the processor count as the max amount of transfer workers that can be created.
 	transfer_worker_pool_max_size = OS::get_singleton()->get_processor_count();
+	transfer_worker_spare_staging_max = uint64_t(MAX(0, int(GLOBAL_GET("rendering/rendering_device/transfer_worker/spare_staging_max_mb")))) * 1024 * 1024;
 
 	// Pre-allocate to avoid locking a mutex when indexing into them.
 	transfer_worker_pool.resize(transfer_worker_pool_max_size);
