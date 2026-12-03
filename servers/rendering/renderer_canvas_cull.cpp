@@ -1726,6 +1726,28 @@ void RendererCanvasCull::canvas_item_add_nine_patch(RID p_item, const Rect2 &p_r
 	style->axis_y = p_y_axis_mode;
 }
 
+// WOOZOO: StyleBoxFlat as one distance-field quad (see Item::CommandNinePatch::rounded_rect).
+void RendererCanvasCull::canvas_item_add_rounded_rect(RID p_item, const Rect2 &p_rect, const Color &p_color, const Color &p_border_color, const Vector4 &p_border, const Vector4 &p_radius, float p_aa_size) {
+	Item *canvas_item = canvas_item_owner.get_or_null(p_item);
+	ERR_FAIL_NULL(canvas_item);
+
+	Item::CommandNinePatch *style = canvas_item->alloc_command<Item::CommandNinePatch>();
+	ERR_FAIL_NULL(style);
+
+	style->rounded_rect = true;
+	style->rect = p_rect;
+	style->source = Rect2(p_border.x, p_border.y, p_border.z, p_border.w);
+	style->color = p_color;
+	style->border_color = p_border_color;
+	style->aa_size = p_aa_size;
+	style->margin[0] = p_radius.x;
+	style->margin[1] = p_radius.y;
+	style->margin[2] = p_radius.z;
+	style->margin[3] = p_radius.w;
+	style->axis_x = RSE::NINE_PATCH_STRETCH;
+	style->axis_y = RSE::NINE_PATCH_STRETCH;
+}
+
 void RendererCanvasCull::canvas_item_add_primitive(RID p_item, const Vector<Point2> &p_points, const Vector<Color> &p_colors, const Vector<Point2> &p_uvs, RID p_texture) {
 	uint32_t pc = p_points.size();
 	ERR_FAIL_COND(pc == 0 || pc > 4);

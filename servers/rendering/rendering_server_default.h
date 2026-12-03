@@ -1035,6 +1035,18 @@ public:
 	FUNC8(canvas_item_add_msdf_texture_rect_region, RID, const Rect2 &, RID, const Rect2 &, const Color &, int, float, float)
 	FUNC5(canvas_item_add_lcd_texture_rect_region, RID, const Rect2 &, RID, const Rect2 &, const Color &)
 	FUNC10(canvas_item_add_nine_patch, RID, const Rect2 &, const Rect2 &, RID, const Vector2 &, const Vector2 &, RSE::NinePatchAxisMode, RSE::NinePatchAxisMode, bool, const Color &)
+
+	// WOOZOO: only StyleBoxFlat draws this, so it is not part of the RenderingServer/ClassDB API
+	// (StyleBoxFlat reaches it by casting the singleton, which is always RenderingServerDefault).
+	void canvas_item_add_rounded_rect(RID p1, const Rect2 &p2, const Color &p3, const Color &p4, const Vector4 &p5, const Vector4 &p6, float p7) {
+		WRITE_ACTION
+		if (ASYNC_COND_PUSH) {
+			command_queue.push(server_name, &ServerName::canvas_item_add_rounded_rect, p1, p2, p3, p4, p5, p6, p7);
+		} else {
+			command_queue.flush_if_pending();
+			server_name->canvas_item_add_rounded_rect(p1, p2, p3, p4, p5, p6, p7);
+		}
+	}
 	FUNC5(canvas_item_add_primitive, RID, const Vector<Point2> &, const Vector<Color> &, const Vector<Point2> &, RID)
 	FUNC5(canvas_item_add_polygon, RID, const Vector<Point2> &, const Vector<Color> &, const Vector<Point2> &, RID)
 	FUNC9(canvas_item_add_triangle_array, RID, const Vector<int> &, const Vector<Point2> &, const Vector<Color> &, const Vector<Point2> &, const Vector<int> &, const Vector<float> &, RID, int)

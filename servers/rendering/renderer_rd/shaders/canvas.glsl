@@ -127,6 +127,11 @@ void main() {
 	varying_B = uvec4(read_draw_data_flags, read_draw_data_instance_offset, 0.0, 0.0);
 #else
 	varying_B = uvec4(read_draw_data_flags, read_draw_data_instance_offset, packHalf2x16(read_draw_data_src_rect.xy), packHalf2x16(read_draw_data_src_rect.zw));
+#ifdef USE_NINEPATCH
+	if (bool(read_draw_data_flags & INSTANCE_FLAGS_ROUNDED_RECT)) {
+		varying_B.zw = attrib_G.xy; // WOOZOO: border color (half floats) in place of the source rect, which it does not use.
+	}
+#endif
 #endif
 	varying_C = read_draw_data_lights;
 #ifdef USE_NINEPATCH
@@ -562,6 +567,39 @@ void light_blend_compute(uint light_base, vec4 light_color, inout vec3 color) {
 	}
 }
 
+#ifdef USE_NINEPATCH
+// WOOZOO: signed distance to the rectangle [p_min, p_max] with corners rounded by p_radius (top-left, top-right, bottom-right, bottom-left).
+float rounded_rect_distance(vec2 p_pos, vec2 p_min, vec2 p_max, vec4 p_radius) {
+	vec2 p = p_pos - (p_min + p_max) * 0.5;
+	float r = p.x < 0.0 ? (p.y < 0.0 ? p_radius.x : p_radius.w) : (p.y < 0.0 ? p_radius.y : p_radius.z);
+	vec2 q = abs(p) - (p_max - p_min) * 0.5 + r;
+	return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+// WOOZOO: StyleBoxFlat as a distance field — the shape and antialiasing of its triangles (StyleBoxFlat::draw).
+// p_size = quad = style rect grown by p_aa, p_border = widths (left, top, right, bottom), p_aa = 0 for hard edges.
+vec4 rounded_rect_color(vec2 p_pos, vec2 p_size, vec4 p_radius, vec4 p_border, float p_aa, vec4 p_fill, vec4 p_border_color) {
+	vec4 has_border = vec4(greaterThan(p_border, vec4(0.0)));
+	// StyleBoxFlat insets bordered sides by the AA size and keeps the radii, so the outer edge is rounder by p_aa next to a border.
+	vec4 corner_has_border = max(has_border, has_border.yzwx);
+	vec4 outer_radius = p_radius + p_aa * corner_has_border;
+	vec4 inset = p_border - p_aa * has_border;
+	vec4 inner_radius = max(p_radius - min(inset, inset.yzwx), vec4(0.0));
+	vec2 outer_min = vec2(p_aa);
+	vec2 outer_max = p_size - vec2(p_aa);
+	// Sides without a border push the inner edge past the outer antialiasing, so only the fill shows there.
+	vec4 inner_inset = p_border - p_aa * (vec4(1.0) - has_border);
+	vec2 inner_min = outer_min + inner_inset.xy;
+	vec2 inner_max = outer_max - inner_inset.zw;
+
+	float aa = max(p_aa, 1e-4);
+	float outer = clamp(0.5 - rounded_rect_distance(p_pos, outer_min, outer_max, outer_radius) / aa, 0.0, 1.0);
+	float fill = clamp(0.5 - rounded_rect_distance(p_pos, inner_min, inner_max, inner_radius) / aa, 0.0, 1.0);
+	vec4 c = mix(vec4(p_border_color.rgb * p_border_color.a, p_border_color.a), vec4(p_fill.rgb * p_fill.a, p_fill.a), fill) * outer;
+	return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);
+}
+#endif
+
 float msdf_median(float r, float g, float b) {
 	return max(min(r, g), min(max(r, g), b));
 }
@@ -582,18 +620,28 @@ void main() {
 
 #ifdef USE_NINEPATCH
 
-	int draw_center = 2;
-	uv = vec2(
-			map_ninepatch_axis(pixel_size_interp.x, abs(read_draw_data_dst_rect_z), read_draw_data_ninepatch_pixel_size.x, read_draw_data_ninepatch_margins.x, read_draw_data_ninepatch_margins.z, int(bitfieldExtract(read_draw_data_flags, INSTANCE_FLAGS_NINEPATCH_H_MODE_SHIFT, 2)), draw_center),
-			map_ninepatch_axis(pixel_size_interp.y, abs(read_draw_data_dst_rect_w), read_draw_data_ninepatch_pixel_size.y, read_draw_data_ninepatch_margins.y, read_draw_data_ninepatch_margins.w, int(bitfieldExtract(read_draw_data_flags, INSTANCE_FLAGS_NINEPATCH_V_MODE_SHIFT, 2)), draw_center));
+	if (bool(read_draw_data_flags & INSTANCE_FLAGS_ROUNDED_RECT)) {
+		// WOOZOO: StyleBoxFlat. UV spans the quad like its triangles' UV; the texture is the default white one.
+		vec2 size = abs(vec2(read_draw_data_dst_rect_z, read_draw_data_dst_rect_w));
+		vec4 border_widths = read_draw_data_src_rect_ninepatch;
+		color = rounded_rect_color(pixel_size_interp, size, read_draw_data_ninepatch_margins, border_widths, read_draw_data_ninepatch_pixel_size.x, color, src_rect);
+		uv = pixel_size_interp / size;
+		src_rect = vec4(0.0, 0.0, 1.0, 1.0);
+		region_rect = src_rect;
+	} else {
+		int draw_center = 2;
+		uv = vec2(
+				map_ninepatch_axis(pixel_size_interp.x, abs(read_draw_data_dst_rect_z), read_draw_data_ninepatch_pixel_size.x, read_draw_data_ninepatch_margins.x, read_draw_data_ninepatch_margins.z, int(bitfieldExtract(read_draw_data_flags, INSTANCE_FLAGS_NINEPATCH_H_MODE_SHIFT, 2)), draw_center),
+				map_ninepatch_axis(pixel_size_interp.y, abs(read_draw_data_dst_rect_w), read_draw_data_ninepatch_pixel_size.y, read_draw_data_ninepatch_margins.y, read_draw_data_ninepatch_margins.w, int(bitfieldExtract(read_draw_data_flags, INSTANCE_FLAGS_NINEPATCH_V_MODE_SHIFT, 2)), draw_center));
 
-	if (draw_center == 0) {
-		color.a = 0.0;
+		if (draw_center == 0) {
+			color.a = 0.0;
+		}
+
+		vec4 ninepatch_src_rect = read_draw_data_src_rect_ninepatch;
+
+		uv = uv * ninepatch_src_rect.zw + ninepatch_src_rect.xy; //apply region if needed
 	}
-
-	vec4 ninepatch_src_rect = read_draw_data_src_rect_ninepatch;
-
-	uv = uv * ninepatch_src_rect.zw + ninepatch_src_rect.xy; //apply region if needed
 
 #endif
 	if (bool(read_draw_data_flags & INSTANCE_FLAGS_CLIP_RECT_UV)) {

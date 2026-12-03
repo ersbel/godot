@@ -31,8 +31,10 @@
 #include "style_box_flat.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/object/class_db.h"
 #include "servers/rendering/rendering_server.h"
+#include "servers/rendering/rendering_server_default.h"
 #include "servers/text/text_server.h"
 
 #include <cfloat> // FLT_EPSILON
@@ -509,6 +511,17 @@ void StyleBoxFlat::draw(RID p_canvas_item, const Rect2 &p_rect) const {
 		// than the default when using the `canvas_items` stretch mode
 		// (or when using `oversampling` values different than `1.0`).
 		aa_size_scaled = aa_size / scale_factor;
+	}
+
+	// WOOZOO: one distance-field quad instead of triangles (batches with the next StyleBoxFlat, no per-draw vertex buffers).
+	// Shadow, skew and border blend keep the triangles.
+	if (GLOBAL_GET_CACHED(bool, "rendering/2d/stylebox_flat_sdf") && !draw_shadow && skew.is_zero_approx() && !blend_on) {
+		const real_t aa = aa_on ? aa_size_scaled : 0.0;
+		const Color fill = draw_center ? bg_color : Color(bg_color, 0.0);
+		const Vector4 border(adapted_border[SIDE_LEFT], adapted_border[SIDE_TOP], adapted_border[SIDE_RIGHT], adapted_border[SIDE_BOTTOM]);
+		const Vector4 radius(adapted_corner[CORNER_TOP_LEFT], adapted_corner[CORNER_TOP_RIGHT], adapted_corner[CORNER_BOTTOM_RIGHT], adapted_corner[CORNER_BOTTOM_LEFT]);
+		static_cast<RenderingServerDefault *>(RenderingServer::get_singleton())->canvas_item_add_rounded_rect(p_canvas_item, style_rect.grow(aa), fill, border_color, border, radius, aa);
+		return;
 	}
 
 	if (aa_on) {

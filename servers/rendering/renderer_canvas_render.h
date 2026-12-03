@@ -226,6 +226,13 @@ public:
 
 			RID texture;
 
+			// WOOZOO: StyleBoxFlat drawn as a rounded-rectangle distance field instead of triangles, so it batches like rects.
+			// Then margin = corner radii (top-left, top-right, bottom-right, bottom-left), source = border widths (left, top, right,
+			// bottom), color = fill, rect = style rect grown by aa_size. Only the RD canvas renderer reads it (GLES3 draws the fill).
+			bool rounded_rect = false;
+			float aa_size = 0.0;
+			Color border_color;
+
 			CommandNinePatch() {
 				draw_center = true;
 				type = TYPE_NINEPATCH;

@@ -2561,6 +2561,41 @@ void RendererCanvasRenderRD::_record_item_commands(const Item *p_item, RenderTar
 
 				InstanceData *instance_data = new_instance_data(*r_current_batch, template_instance);
 
+				if (np->rounded_rect) {
+					// WOOZOO: StyleBoxFlat distance field — no texture lookup of its own, so consecutive ones share this batch.
+					Color fill = np->color * base_color;
+					Color border = np->border_color * base_color;
+					if (use_linear_colors) {
+						fill = fill.srgb_to_linear();
+						border = border.srgb_to_linear();
+					}
+					instance_data->flags |= INSTANCE_FLAGS_ROUNDED_RECT;
+					instance_data->modulation[0] = fill.r;
+					instance_data->modulation[1] = fill.g;
+					instance_data->modulation[2] = fill.b;
+					instance_data->modulation[3] = fill.a;
+					// Border color as half floats in the padding (the vertex shader passes it in place of the source rect).
+					const uint32_t border_rg = uint32_t(Math::make_half_float(border.r)) | (uint32_t(Math::make_half_float(border.g)) << 16);
+					const uint32_t border_ba = uint32_t(Math::make_half_float(border.b)) | (uint32_t(Math::make_half_float(border.a)) << 16);
+					memcpy(&instance_data->pad[0], &border_rg, sizeof(uint32_t));
+					memcpy(&instance_data->pad[1], &border_ba, sizeof(uint32_t));
+					for (int i = 0; i < 4; i++) {
+						instance_data->ninepatch_margins[i] = np->margin[i];
+					}
+					instance_data->src_rect[0] = np->source.position.x;
+					instance_data->src_rect[1] = np->source.position.y;
+					instance_data->src_rect[2] = np->source.size.width;
+					instance_data->src_rect[3] = np->source.size.height;
+					instance_data->ninepatch_pixel_size[0] = np->aa_size;
+					instance_data->ninepatch_pixel_size[1] = 0.0;
+					instance_data->dst_rect[0] = np->rect.position.x;
+					instance_data->dst_rect[1] = np->rect.position.y;
+					instance_data->dst_rect[2] = np->rect.size.width;
+					instance_data->dst_rect[3] = np->rect.size.height;
+					_add_to_batch(r_batch_broken, r_current_batch);
+					break;
+				}
+
 				Rect2 src_rect;
 				Rect2 dst_rect(np->rect.position.x, np->rect.position.y, np->rect.size.x, np->rect.size.y);
 

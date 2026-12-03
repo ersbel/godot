@@ -68,6 +68,7 @@ class RendererCanvasRenderRD : public RendererCanvasRender {
 
 		INSTANCE_FLAGS_CLIP_RECT_UV = (1 << 4),
 		INSTANCE_FLAGS_TRANSPOSE_RECT = (1 << 5),
+		INSTANCE_FLAGS_ROUNDED_RECT = (1 << 6), // WOOZOO: ninepatch instance is a StyleBoxFlat distance field.
 
 		INSTANCE_FLAGS_NINEPACH_DRAW_CENTER = (1 << 8),
 		INSTANCE_FLAGS_NINEPATCH_H_MODE_SHIFT = 9,

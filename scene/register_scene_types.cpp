@@ -575,6 +575,9 @@ void register_scene_types() {
 	AcceptDialog::set_swap_cancel_ok(swap_cancel_ok == 2);
 #endif
 
+	// WOOZOO: StyleBoxFlat as a distance-field quad (style_box_flat.cpp), read on every draw — toggle it, then redraw.
+	GLOBAL_DEF(PropertyInfo(Variant::BOOL, "rendering/2d/stylebox_flat_sdf"), false);
+
 	int root_dir = GLOBAL_GET("internationalization/rendering/root_node_layout_direction");
 	Control::set_root_layout_direction(root_dir);
 	Window::set_root_layout_direction(root_dir);
