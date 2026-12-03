@@ -47,13 +47,14 @@ class MeshStorage : public RendererMeshStorage {
 private:
 	static MeshStorage *singleton;
 
-	mutable RID_Owner<DummyMesh> mesh_owner;
+	// WOOZOO: thread-safe like RD's owners - with a Separate render thread mesh_allocate runs on the caller, initialize/free on the render thread.
+	mutable RID_Owner<DummyMesh, true> mesh_owner;
 
 	struct DummyMultiMesh {
 		PackedFloat32Array buffer;
 	};
 
-	mutable RID_Owner<DummyMultiMesh> multimesh_owner;
+	mutable RID_Owner<DummyMultiMesh, true> multimesh_owner; // WOOZOO: thread-safe, see mesh_owner
 
 public:
 	static MeshStorage *get_singleton() { return singleton; }

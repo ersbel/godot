@@ -51,7 +51,8 @@ private:
 		String path; // WOOZOO: compile errors name the file
 	};
 
-	mutable RID_Owner<DummyShader> shader_owner;
+	// WOOZOO: thread-safe like RD's owners - with a Separate render thread *_allocate runs on the caller, initialize/free on the render thread.
+	mutable RID_Owner<DummyShader, true> shader_owner;
 
 	ShaderCompiler dummy_compiler;
 	HashSet<RID> dummy_embedded_set;
@@ -61,7 +62,7 @@ private:
 		RID next_pass;
 	};
 
-	mutable RID_Owner<DummyMaterial> material_owner;
+	mutable RID_Owner<DummyMaterial, true> material_owner; // WOOZOO: thread-safe, see shader_owner
 
 public:
 	static MaterialStorage *get_singleton() { return singleton; }

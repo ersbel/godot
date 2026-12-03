@@ -42,7 +42,8 @@ private:
 	struct DummyTexture {
 		Ref<Image> image;
 	};
-	mutable RID_PtrOwner<DummyTexture> texture_owner;
+	// WOOZOO: thread-safe like RD's owners - with a Separate render thread texture_allocate runs on the caller, initialize/free on the render thread.
+	mutable RID_PtrOwner<DummyTexture, true> texture_owner;
 
 public:
 	static TextureStorage *get_singleton() { return singleton; }
