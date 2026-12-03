@@ -224,7 +224,24 @@ public:
 	}
 
 	//these go through command queue if they are in another thread
-	FUNC3(texture_2d_update, RID, const Ref<Image> &, int)
+	// WOOZOO: with the render thread (Separate) a queued update held the caller's Image, and the caller may change that Image before
+	// the render thread reads it (Image::set_data on a reused Image, the text server writing new glyphs into its atlas Image) —
+	// "p_image->is_empty()" ERROR in _texture_2d_update or a torn upload. Queue another Image that shares the data buffer instead:
+	// copy-on-write keeps what the render thread reads unchanged, and nothing is copied unless the caller writes before it is read.
+	virtual void texture_2d_update(RID p_texture, const Ref<Image> &p_image, int p_layer) override {
+		WRITE_ACTION
+		if (ASYNC_COND_PUSH) {
+			Ref<Image> snapshot;
+			if (p_image.is_valid()) {
+				snapshot.instantiate();
+				snapshot->copy_internals_from(p_image);
+			}
+			command_queue.push(server_name, &ServerName::texture_2d_update, p_texture, snapshot, p_layer);
+		} else {
+			command_queue.flush_if_pending();
+			server_name->texture_2d_update(p_texture, p_image, p_layer);
+		}
+	}
 	FUNC2(texture_3d_update, RID, const Vector<Ref<Image>> &)
 	FUNC4(texture_external_update, RID, int, int, uint64_t)
 	FUNC2(texture_proxy_update, RID, RID)
