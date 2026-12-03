@@ -47,6 +47,10 @@
 
 int RenderingServerDefault::changes = 0;
 
+// WOOZOO: frame_profile is replaced by the render thread at the end of _draw and copied out by get_frame_profile() on the main
+// thread — with Separate the Vector copy raced its replacement (CowData unref/free under the reader). In the .cpp so the header stays.
+static Mutex woozoo_frame_profile_mutex;
+
 /* FREE */
 
 void RenderingServerDefault::_free(RID p_rid) {
@@ -159,6 +163,7 @@ void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step) {
 			}
 		}
 
+		MutexLock lock(woozoo_frame_profile_mutex);
 		frame_profile = new_profile;
 	}
 
@@ -338,6 +343,7 @@ uint64_t RenderingServerDefault::get_frame_profile_frame() {
 }
 
 Vector<RenderingServerTypes::FrameProfileArea> RenderingServerDefault::get_frame_profile() {
+	MutexLock lock(woozoo_frame_profile_mutex);
 	return frame_profile;
 }
 

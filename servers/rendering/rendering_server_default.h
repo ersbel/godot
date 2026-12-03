@@ -816,8 +816,21 @@ public:
 	FUNC2(viewport_set_debug_draw, RID, RSE::ViewportDebugDraw)
 
 	FUNC2(viewport_set_measure_render_time, RID, bool)
-	FUNC1RC(double, viewport_get_measured_render_time_cpu, RID)
-	FUNC1RC(double, viewport_get_measured_render_time_gpu, RID)
+	// WOOZOO: read without waiting for the render thread — the last finished frame's time. In Separate the synced read made the
+	// main thread wait for the render thread every frame a perf tool read it, so a measured frame was serial again.
+	virtual double viewport_get_measured_render_time_cpu(RID p_viewport) const override { return _woozoo_measured_render_time(p_viewport, false); }
+	virtual double viewport_get_measured_render_time_gpu(RID p_viewport) const override { return _woozoo_measured_render_time(p_viewport, true); }
+	double _woozoo_measured_render_time(RID p_viewport, bool p_gpu) const {
+		// The render thread writes a viewport's begin stamp, then its end stamp (RendererViewport::handle_timestamp): a read between
+		// the two sees end < begin, which wraps to a huge duration. Read again; that window is a few microseconds.
+		for (int i = 0; i < 1000; i++) {
+			double ms = p_gpu ? RSG::viewport->viewport_get_measured_render_time_gpu(p_viewport) : RSG::viewport->viewport_get_measured_render_time_cpu(p_viewport);
+			if (ms < 1.0e6) {
+				return ms;
+			}
+		}
+		return 0.0;
+	}
 	FUNC1RC(RID, viewport_find_from_screen_attachment, DisplayServerEnums::WindowID)
 
 	FUNC2(call_set_vsync_mode, DisplayServerEnums::VSyncMode, DisplayServerEnums::WindowID)
