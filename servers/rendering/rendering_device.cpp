@@ -7483,6 +7483,9 @@ void RenderingDevice::_trim_spare_transfer_workers() {
 		transfer_worker_spare_staging.sub(worker->staging_buffer_size_allocated);
 		worker->staging_buffer_size_allocated = 0;
 		worker->max_transfer_size = 0;
+
+		// One per frame: spares from one burst go idle together, and their frees (8 sampled ms in one station entry) would land in one frame.
+		break;
 	}
 }
 
