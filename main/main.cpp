@@ -5258,6 +5258,23 @@ void Main::cleanup(bool p_force) {
 
 	OS::get_singleton()->delete_main_loop();
 
+	// WOOZOO: metadata on engine singletons (`Engine.set_meta("x", script)`) would outlive the script languages
+	// (they are freed with the server/core types) and crash in ~GDScript on the freed language's mutex — drop it now.
+	// User-created singletons are skipped: their objects may have been freed with the scene tree.
+	{
+		List<Engine::Singleton> singletons;
+		Engine::get_singleton()->get_singletons(&singletons);
+		for (const Engine::Singleton &singleton : singletons) {
+			if (singleton.ptr && !singleton.user_created) {
+				List<StringName> metas;
+				singleton.ptr->get_meta_list(&metas);
+				for (const StringName &meta : metas) {
+					singleton.ptr->remove_meta(meta);
+				}
+			}
+		}
+	}
+
 	OS::get_singleton()->_cmdline.clear();
 	OS::get_singleton()->_user_args.clear();
 	OS::get_singleton()->_execpath = "";
