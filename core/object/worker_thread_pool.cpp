@@ -30,6 +30,8 @@
 
 #include "worker_thread_pool.h"
 
+#include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/object/class_db.h"
 #include "core/object/message_queue.h"
 #include "core/object/script_language.h"
@@ -49,6 +51,15 @@ void WorkerThreadPool::Task::free_template_userdata() {
 }
 
 WorkerThreadPool *WorkerThreadPool::singleton = nullptr;
+
+// WOOZOO: project setting `threading/worker_pool/dedicated_pump_threads` (default off = upstream), decided at the first pump task.
+// On, a thread running a pump task (the Separate render thread, a physics server thread, Betsy) takes no other task while it
+// yields or waits, and each pump task gets a pool thread on top of the requested ones. Upstream lets the render pump take any
+// queued task while it waits for commands, so one long task (a 2.3 s GDScript generation job) stopped rendering and held the main
+// thread in RenderingServer::sync for as long - and a task that waits on the main thread would deadlock it (upstream PR #125471).
+static bool woozoo_dedicated_pump_threads = false;
+static uint32_t woozoo_base_thread_count = 0;
+static constexpr uint32_t WOOZOO_MAX_PUMP_TASKS = 4; // 2D physics, 3D physics, rendering, GPU texture compression.
 
 #ifdef THREADS_ENABLED
 thread_local WorkerThreadPool::UnlockableLocks WorkerThreadPool::unlockable_locks[MAX_UNLOCKABLE_LOCKS];
@@ -318,7 +329,7 @@ void WorkerThreadPool::_notify_threads(const ThreadData *p_current_thread_data, 
 		if (th.signaled) {
 			continue;
 		}
-		if (th.awaited_task) {
+		if (th.awaited_task && !(woozoo_dedicated_pump_threads && th.has_pump_task)) { // WOOZOO: it would only pass the task on.
 			if (likely(&th != p_current_thread_data)) {
 				th.cond_var.notify_one();
 			}
@@ -361,10 +372,19 @@ WorkerThreadPool::TaskID WorkerThreadPool::_add_task(const Callable &p_callable,
 
 #ifdef THREADS_ENABLED
 	if (p_pump_task) {
+		if (pump_task_count == 0 && this == singleton) {
+			// WOOZOO: here, not in init(): the editor hint is set after the pool starts. The editor keeps upstream behaviour - its
+			// only pump (Betsy) starts during imports while pool threads run tasks, and a thread added then races thread_ids.
+			woozoo_dedicated_pump_threads = !Engine::get_singleton()->is_editor_hint() && bool(ProjectSettings::get_singleton()->get_setting("threading/worker_pool/dedicated_pump_threads", false));
+		}
 		pump_task_count++;
 		int thread_count = get_thread_count();
-		if (pump_task_count >= thread_count) {
-			print_verbose(vformat("A greater number of dedicated threads were requested (%d) than threads available (%d). Please increase the number of available worker task threads. Recovering this session by spawning more worker task threads.", pump_task_count + 1, thread_count)); // +1 because we want to keep a Thread without any pump tasks free.
+		// WOOZOO: a dedicated pump thread takes no other task, so each pump task gets a thread on top of the pool's.
+		const bool spawn = woozoo_dedicated_pump_threads ? thread_count < (int)woozoo_base_thread_count + pump_task_count : pump_task_count >= thread_count;
+		if (spawn) {
+			if (!woozoo_dedicated_pump_threads) {
+				print_verbose(vformat("A greater number of dedicated threads were requested (%d) than threads available (%d). Please increase the number of available worker task threads. Recovering this session by spawning more worker task threads.", pump_task_count + 1, thread_count)); // +1 because we want to keep a Thread without any pump tasks free.
+			}
 
 			// Re-sizing implies relocation, which is not supported for this array.
 			CRASH_COND_MSG(thread_count + 1 > (int)threads.get_capacity(), "Reserve trick for worker thread pool failed. Crashing.");
@@ -538,7 +558,8 @@ void WorkerThreadPool::_wait_collaboratively(ThreadData *p_caller_pool_thread, T
 
 			if (p_caller_pool_thread->pool->task_queue.first()) {
 				task_to_process = task_queue.first()->self();
-				if ((p_task == ThreadData::YIELDING || p_caller_pool_thread->has_pump_task == true) && task_to_process->is_pump_task) {
+				// WOOZOO: a dedicated pump thread passes every task on (woozoo_dedicated_pump_threads).
+				if (((p_task == ThreadData::YIELDING || p_caller_pool_thread->has_pump_task == true) && task_to_process->is_pump_task) || (woozoo_dedicated_pump_threads && p_caller_pool_thread->has_pump_task)) {
 					task_to_process = nullptr;
 					_notify_threads(p_caller_pool_thread, 1, 0);
 				} else {
@@ -824,7 +845,13 @@ void WorkerThreadPool::init(int p_thread_count, float p_low_priority_task_ratio)
 #ifdef THREADS_ENABLED
 	// Reserve 5 threads in case we need separate threads for 1) 2D physics 2) 3D physics 3) rendering 4) GPU texture compression, 5) all other tasks.
 	// We cannot safely increase the Vector size at runtime, so reserve enough up front, but only launch those needed.
-	threads.reserve(5);
+	// WOOZOO: and a thread per pump task on top of the requested ones (woozoo_dedicated_pump_threads); thread_ids sized so adding
+	// one never rehashes under readers.
+	threads.reserve(MAX(5u, (uint32_t)p_thread_count + WOOZOO_MAX_PUMP_TASKS));
+	thread_ids.reserve(((uint32_t)p_thread_count + WOOZOO_MAX_PUMP_TASKS) * 2);
+	if (this == singleton) {
+		woozoo_base_thread_count = p_thread_count;
+	}
 #endif
 	threads.resize(p_thread_count);
 

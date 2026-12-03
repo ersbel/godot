@@ -359,6 +359,8 @@ void register_core_settings() {
 
 	GLOBAL_DEF("threading/worker_pool/max_threads", -1);
 	GLOBAL_DEF("threading/worker_pool/low_priority_thread_ratio", 0.3);
+	// WOOZOO: pump threads (Separate render thread, ...) take no other tasks and get a thread each - worker_thread_pool.cpp.
+	GLOBAL_DEF_RST("threading/worker_pool/dedicated_pump_threads", false);
 }
 
 void register_early_core_singletons() {
