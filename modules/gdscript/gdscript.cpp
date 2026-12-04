@@ -1088,8 +1088,48 @@ void GDScript::_get_property_list(List<PropertyInfo> *p_properties) const {
 	}
 }
 
+// woozoo-custom: check source like the script editor does (GDScriptLanguage::validate = parser + analyzer) and return what it
+// found - prints nothing, reloads and caches no script under p_path. Dev tools check files agents are editing without
+// filling the editor Output with Parse Error / "Failed to load script" lines (load() printed them). Static: no header change.
+static TypedArray<Dictionary> _woozoo_validate_source(const String &p_source, const String &p_path) {
+	List<ScriptLanguage::ScriptError> errors;
+	List<ScriptLanguage::Warning> warnings;
+	bool ok = GDScriptLanguage::get_singleton()->validate(p_source, p_path, nullptr, &errors, &warnings);
+	TypedArray<Dictionary> out;
+	for (const ScriptLanguage::ScriptError &e : errors) {
+		Dictionary d;
+		d["type"] = "error";
+		d["file"] = e.path;
+		d["line"] = e.line;
+		d["column"] = e.column;
+		d["message"] = e.message;
+		out.push_back(d);
+	}
+	if (!ok && errors.is_empty()) { // failed without a message: still an error to the caller
+		Dictionary d;
+		d["type"] = "error";
+		d["file"] = p_path;
+		d["line"] = 0;
+		d["column"] = 0;
+		d["message"] = "validation failed";
+		out.push_back(d);
+	}
+	for (const ScriptLanguage::Warning &w : warnings) {
+		Dictionary d;
+		d["type"] = "warning";
+		d["file"] = p_path;
+		d["line"] = w.start_line;
+		d["column"] = 0;
+		d["message"] = w.message;
+		d["code"] = w.string_code;
+		out.push_back(d);
+	}
+	return out;
+}
+
 void GDScript::_bind_methods() {
 	ClassDB::bind_vararg_method(METHOD_FLAGS_DEFAULT, "new", &GDScript::_new, MethodInfo("new"));
+	ClassDB::bind_static_method("GDScript", D_METHOD("validate_source", "source", "path"), &_woozoo_validate_source);
 }
 
 void GDScript::set_path_cache(const String &p_path) {
